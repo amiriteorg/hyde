@@ -69,3 +69,15 @@ Save the summary report in the weekly build notes / CI artifact with:
 - [ ] Captured on physical **iPad Pro (M5)** (not Mac Editor).
 - [ ] All budget metrics recorded and compared against baseline.
 - [ ] Zero unresolved milestone-blocking regressions (or regression ticket filed with owner and milestone block label).
+
+---
+
+## Recorded Mac Apple Silicon (M5 Pro · Metal SM6 · 1600×900) Baseline Progression
+
+| Pass | Benchmark Scene | Avg FPS | Min FPS | p95 Frame Time | Notes |
+| --- | --- | --- | --- | --- | --- |
+| **Pass V45** | `v42_coastal_fog_corliss` (Pre-HISM) | 20.6 | 9.2 | 86.5 ms | 3,073 individual actors before HISM batching |
+| **Pass V46** | `v42_coastal_fog_corliss` (Post-HISM) | **33.3** (+61.7%) | **28.4** (3.1×) | **31.6 ms** (-63.5%) | 2,125 instances collapsed into 61 `AHydeISMBatchActor` batches |
+| **Pass V47** | `v47_borough_pursuit_drift` | **35.8** | **32.7** | **29.9 ms** | Multi-block cruiser chase + dynamic brake/strobe lighting |
+| **Pass V49** | `v49_rooftop_catwalk_parkour` (+14.3m) | **39.0** | **32.9** | **28.5 ms** | Full borough rooftop overlook + Manhattan Bridge + 25 skyscrapers |
+| **Pass V52** | `v52_thermal_burnin_soak` (Storm + Pursuit + HISM PCG + Smart Jobs) | **35.3** | **32.5** | **29.5 ms** | Worst-case burn-in stress: Storm Rain, lightning, active PD strobes, 2,200+ HISM assets, 14 Smart-Object job slots (1.2 ms avg→p95 variance) |

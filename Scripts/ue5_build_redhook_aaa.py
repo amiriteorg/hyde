@@ -2518,6 +2518,123 @@ def build_pass_v49_rooftop_parkour():
                  label="Portal_FireEscape_VanguardRoof_Up")
 
 
+def spawn_smart_job_slot(loc, yaw, slot_type_name, job_title, work_line, stance_raw=9, police_only=False, shift_sec=22.0, label="SmartJobSlot"):
+    cls = unreal.load_class(None, "/Script/Hyde.HydeSmartJobSlotActor")
+    if not cls:
+        return None
+    a = aes.spawn_actor_from_class(cls, unreal.Vector(*loc), unreal.Rotator(0.0, 0.0, yaw))
+    if not a:
+        return None
+    a.set_actor_label(label)
+    slot_enum = getattr(unreal.HydeJobSlotType, slot_type_name, unreal.HydeJobSlotType.UTILITY_BREAKER_CHECK)
+    a.set_editor_property("SlotType", slot_enum)
+    a.set_editor_property("JobTitle", job_title)
+    a.set_editor_property("AmbientWorkLine", work_line)
+    a.set_editor_property("RequiredStanceRaw", int(stance_raw))
+    a.set_editor_property("bPoliceOnly", bool(police_only))
+    a.set_editor_property("ShiftDurationSeconds", float(shift_sec))
+    return a
+
+
+def build_pass_v52_pcg_street_dressing():
+    """PASS V52: Data-Driven PCG-Style HISM Street Dressing (0 extra draw calls!) + 14 Claimable Smart-Object Urban Job Slots + 3 Skilled Workers!"""
+    HYDRANT  = "/Game/ArtKit/PolyHavenProps/SM_PH_fire_hydrant"
+    TRASHCAN = "/Game/ArtKit/PolyHavenProps/SM_PH_metal_trash_can"
+    TRASHBAG = "/Game/ArtKit/PolyHavenProps/SM_PH_trashbag"
+    UTILBOX  = "/Game/ArtKit/PolyHavenV10/SM_PH_utility_box_01"
+    MANHOLE  = "/Game/ArtKit/PolyHavenV10/SM_PH_water_manhole_cover"
+    CRATE    = "/Game/ArtKit/PolyHavenV10/SM_PH_wooden_crate_01"
+    DRUM     = "/Game/ArtKit/PolyHavenV33/SM_PH_Barrel_01"
+
+    # 1. Data-Driven E-W Avenue Curb Dressing Rules (100% GPU HISM Batched via batch_ism=True!)
+    ew_avenues = [
+        ("Corliss",  0.0,     (-2800.0, -1900.0, -1000.0, 1520.0, 2680.0, 5650.0, 6850.0, 8150.0)),
+        ("Vanguard", 5550.0,  (-2600.0, -1200.0, 400.0, 1800.0, 5600.0, 7200.0, 8500.0)),
+        ("Mercer",   -5080.0, (-2600.0, -1200.0, 400.0, 1800.0, 5600.0, 7200.0, 8500.0)),
+    ]
+    for ave_name, road_y, xs in ew_avenues:
+        for idx, x in enumerate(xs):
+            # Flush wet asphalt manhole covers along center lane
+            spawn_sm(MANHOLE, (x + 140.0, road_y + (90.0 if idx % 2 == 0 else -90.0), -1.6),
+                     yaw=float((idx * 23) % 90), scale=(1.38, 1.38, 1.0),
+                     label=f"PCG_{ave_name}_Manhole_{idx}", cast_shadow=False, no_collision=True, batch_ism=True)
+            for side in (-1.0, 1.0):
+                cy = road_y + side * 725.0
+                face = 90.0 if side < 0 else -90.0
+                kind = (idx + (0 if side < 0 else 1)) % 3
+                if kind == 0:
+                    spawn_sm(HYDRANT, (x, cy, 16.0), yaw=face, scale=(1.04, 1.04, 1.04),
+                             label=f"PCG_{ave_name}_Hydrant_{idx}_{int(side)}", cast_shadow=False, batch_ism=True)
+                elif kind == 1:
+                    spawn_sm(TRASHCAN, (x, cy + side * 22.0, 16.0), yaw=face + 15.0, scale=(0.94, 0.94, 0.94),
+                             label=f"PCG_{ave_name}_Trash_{idx}_{int(side)}", cast_shadow=False, batch_ism=True)
+                    spawn_sm(TRASHBAG, (x + 52.0, cy + side * 42.0, 16.0), yaw=face + 40.0, scale=(0.90, 0.90, 0.90),
+                             label=f"PCG_{ave_name}_Bag_{idx}_{int(side)}", cast_shadow=False, batch_ism=True)
+                else:
+                    spawn_sm(UTILBOX, (x, cy + side * 38.0, 16.0), yaw=face, scale=(0.98, 0.98, 0.98),
+                             label=f"PCG_{ave_name}_UtilBox_{idx}_{int(side)}", cast_shadow=False, batch_ism=True)
+
+    # 2. Data-Driven N-S Avenue & Waterfront Industrial Dressing (Ashgrove, Hicks, Waterfront Dr)
+    ns_avenues = [
+        ("Ashgrove",   4100.0,  (-3400.0, -2100.0, 1750.0, 3150.0)),
+        ("Hicks",      -4100.0, (-3400.0, -2450.0, 1550.0, 2950.0, 4150.0)),
+        ("Waterfront", 9940.0,  (-3600.0, -2200.0, 1650.0, 3100.0, 4450.0)),
+    ]
+    for ave_name, road_x, ys in ns_avenues:
+        for idx, y in enumerate(ys):
+            spawn_sm(MANHOLE, (road_x + (85.0 if idx % 2 == 0 else -85.0), y, -1.6),
+                     yaw=float((idx * 31) % 90), scale=(1.38, 1.38, 1.0),
+                     label=f"PCG_{ave_name}_Manhole_{idx}", cast_shadow=False, no_collision=True, batch_ism=True)
+            side = -1.0 if (idx % 2 == 0) else 1.0
+            cx = road_x + side * 665.0
+            if ave_name == "Waterfront":
+                spawn_sm(CRATE if idx % 2 == 0 else DRUM, (road_x + 710.0, y, 18.0), yaw=float(idx * 19),
+                         scale=(1.02, 1.02, 1.02), label=f"PCG_Waterfront_Cargo_{idx}", cast_shadow=False, batch_ism=True)
+            else:
+                spawn_sm(HYDRANT if idx % 2 == 0 else TRASHCAN, (cx, y, 16.0), yaw=(0.0 if side < 0 else 180.0),
+                         scale=(1.0, 1.0, 1.0), label=f"PCG_{ave_name}_Curb_{idx}", cast_shadow=False, batch_ism=True)
+
+    # 3. 14 Claimable Smart-Object Urban Job & Activity Slots across all 6 Redhook avenues!
+    smart_slots = [
+        ((2720.0, -640.0, 18.0),  -90.0, "UTILITY_BREAKER_CHECK", "Corliss Circuit 1 ConEd Check", "Checking phase imbalance on Corliss Grid #1.", 9, False, 26.0, "SmartJob_Corliss_UtilityCheck"),
+        ((2460.0, -660.0, 18.0),   45.0, "BUS_STOP_COMMUTER",     "Corliss Night Commuter Stop",   "Waiting for the Crosstown B61 night bus.", 5, False, 20.0, "SmartJob_Corliss_BusWait"),
+        ((1520.0,  660.0, 18.0),  -90.0, "UTILITY_BREAKER_CHECK", "North Corliss Hydrant & Valve", "Logging street water pressure on Corliss North.", 9, False, 22.0, "SmartJob_Corliss_NorthValve"),
+        ((3580.0, -680.0, 18.0),   20.0, "PRECINCT_PATROL_BEAT",  "Ashgrove 4-Way Traffic Beat",   "Watching the Ashgrove 4-way intersection.", 11, True, 24.0, "SmartJob_Ashgrove_PDWatch"),
+        ((3650.0, 2650.0, 18.0),  -15.0, "PRECINCT_PATROL_BEAT",  "Precinct 76th Entry Post",      "Holding perimeter outside Precinct 76th.", 11, True, 26.0, "SmartJob_Precinct_FrontBeat"),
+        ((4720.0, -1520.0, 18.0), -45.0, "PARK_WATCH_POST",       "Ravenhill Park Gazebo Check",   "Checking park lamps after midnight.", 5, False, 22.0, "SmartJob_Ravenhill_Promenade"),
+        ((10840.0, -480.0, 20.0),  10.0, "LOADING_DOCK_CRATE",    "Pier 14 Freight Manifest",      "Counting manifest crates before the 02:00 barge.", 9, False, 28.0, "SmartJob_Pier14_Manifest"),
+        ((10860.0,  420.0, 20.0), -18.0, "LOADING_DOCK_CRATE",    "Pier 14 South Drum Check",      "Checking propane valves on the South Finger Pier.", 9, False, 24.0, "SmartJob_Pier14_SouthCheck"),
+        ((2950.0, -4540.0, 18.0), -90.0, "UTILITY_BREAKER_CHECK", "Mercer Grid #2 Substation",     "Inspecting Mercer West 480V feeder relay.", 9, False, 26.0, "SmartJob_Mercer_Substation"),
+        ((2950.0,  4950.0, 18.0),  90.0, "PRECINCT_PATROL_BEAT",  "Vanguard Rear Custody Beat",    "Securing Vanguard Street rear evidence drop.", 11, True, 24.0, "SmartJob_Vanguard_CustodyBeat"),
+        ((-4460.0, -1480.0, 18.0), 180.0,"BODEGA_RESTOCK",        "24HR Bodega Curbside Delivery", "Unloading late-night milk crates for Tomasz.", 9, False, 22.0, "SmartJob_Hicks_BodegaRestock"),
+        ((-3680.0,  1550.0, 18.0),  85.0,"BUS_STOP_COMMUTER",     "Hicks North Corner Commuter",   "Ducking out of the wind on Hicks Street.", 5, False, 20.0, "SmartJob_Hicks_NorthCorner"),
+        ((6200.0,  -660.0, 18.0), -90.0, "DINER_BREAK_SPOT",      "East Corliss Night Break",      "Taking five minutes out of the rain.", 5, False, 20.0, "SmartJob_EastCorliss_Break"),
+        ((8250.0,   680.0, 18.0), -90.0, "LOADING_DOCK_CRATE",    "Harbor Approach Cargo Staging", "Checking delivery slips off Waterfront Drive.", 9, False, 24.0, "SmartJob_Waterfront_Staging"),
+    ]
+    for loc, yaw, stype, title, line, sraw, p_only, dur, lbl in smart_slots:
+        spawn_smart_job_slot(loc, yaw, stype, title, line, stance_raw=sraw, police_only=p_only, shift_sec=dur, label=lbl)
+
+    # 4. 3 Skilled Workers actively claiming Smart-Object Job Slots across Redhook (distinct non-overlapping beats!)
+    spawn_metahuman((1565.0, 665.0, 18.0), yaw=-90.0, preset_name="CIVILIAN_OLIVE", identity_idx=2, umbrella=False, walking=False,
+                    stance_name="CLIPBOARD_INSPECT", display_name="Devon Morales", role_label="ConEd Grid Technician",
+                    dialogue1="Circuit 1 on Corliss tripped hard at 21:41—clean shear marks on the copper busbar.",
+                    dialogue2="I'm checking every sidewalk junction box from Corliss down to Mercer Substation.",
+                    q_reply="Someone with heavy insulated bolt cutters deliberately threw the Corliss feeder breaker.",
+                    label="Corliss_Worker_DevonMorales")
+    spawn_metahuman((10790.0, -470.0, 20.0), yaw=12.0, preset_name="CIVILIAN_CHESTNUT", identity_idx=3, umbrella=False, walking=False,
+                    stance_name="CLIPBOARD_INSPECT", display_name="Carlos Vega", role_label="Pier 14 Dock Foreman",
+                    dialogue1="Tide's running 1.4 knots southeast—anything dropped off Pier 14 drifts straight past the pilings.",
+                    dialogue2="Saw headlights kill their beams on Cutter's Row twenty minutes ago.",
+                    q_reply="A dark charcoal coupe backed up right near the South Finger Pier right after the storm peaked.",
+                    label="Waterfront_Worker_CarlosVega")
+    spawn_metahuman((2495.0, -665.0, 18.0), yaw=38.0, preset_name="CIVILIAN_SLATE", identity_idx=5, umbrella=True, walking=False,
+                    stance_name="PHONE_LOOK", display_name="Nadia Park", role_label="Corliss Night Courier",
+                    dialogue1="Half the streetlights on Mercer went dark right as I rode past Ravenhill Park.",
+                    dialogue2="Everybody's talking about the Precinct 76th dragnet on the courier channel.",
+                    q_reply="Saw a tall figure in a wet dark coat cutting across Ashgrove toward the fire escapes.",
+                    label="Corliss_Courier_NadiaPark")
+
+
 def build_level():
     mel = unreal.MaterialEditingLibrary
     # 1. Refine wet dark hair melanin (deep rich dark espresso brown @ LOD0 — set EVERY melanin/color parameter!)
@@ -2585,11 +2702,12 @@ def build_level():
     build_interior_subway_station()
     build_interior_hicks_bodega()
     build_pass_v49_rooftop_parkour()
+    build_pass_v52_pcg_street_dressing()
     flush_ism_batches()
 
     les.save_current_level()
     eal.save_asset(MAP_PATH)
-    log(f"SAVED {MAP_PATH} cleanly (Pass V49 — HISM Multi-Block Redhook City + Rooftop Catwalk Parkour + Interactive Borough Map)!")
+    log(f"SAVED {MAP_PATH} cleanly (Pass V52 — HISM PCG Street Dressing + 14 Smart-Object Urban Job Slots + Rooftop Parkour)!")
 
 
 if __name__ == "__main__":

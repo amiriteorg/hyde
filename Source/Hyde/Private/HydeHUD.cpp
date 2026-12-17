@@ -2121,6 +2121,56 @@ void AHydeHUD::DrawHUD()
                     }
                 }
             }
+            else if (CaptureMode.Equals(TEXT("v52_smart_jobs_street_dressing"), ESearchCase::IgnoreCase))
+            {
+                if (APlayerController* PC = GetOwningPlayerController())
+                {
+                    if (AHydeCharacter* Char = Cast<AHydeCharacter>(PC->GetPawn()))
+                    {
+                        if (UCharacterMovementComponent* Mv = Char->GetCharacterMovement())
+                        {
+                            Mv->StopMovementImmediately();
+                            Mv->GravityScale = 0.0f;
+                            Mv->SetMovementMode(MOVE_None);
+                        }
+                        Char->SetHydePersonaMode(EHydePersonaMode::Intelligence);
+                        Char->SetCurrentLocationLabel(TEXT("Corliss Avenue  ·  Smart-Object Work Beat"));
+                        Char->SetActorLocationAndRotation(FVector(2160.0, -350.0, 94.0), FRotator(0.0f, -20.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+                        PC->SetControlRotation(FRotator(-6.0f, -20.0f, 0.0f));
+                        ShowToast(TEXT("PASS V52 URBAN LIFE — GPU HISM Street Dressing (0 Extra Draw Calls) · ConEd Tech & Courier Claiming Smart Job Slots"), 10.0f);
+                    }
+                }
+            }
+            else if (CaptureMode.Equals(TEXT("v52_thermal_burnin_soak"), ESearchCase::IgnoreCase))
+            {
+                if (APlayerController* PC = GetOwningPlayerController())
+                {
+                    if (AHydeCharacter* Char = Cast<AHydeCharacter>(PC->GetPawn()))
+                    {
+                        if (UCharacterMovementComponent* Mv = Char->GetCharacterMovement())
+                        {
+                            Mv->StopMovementImmediately();
+                            Mv->GravityScale = 0.0f;
+                            Mv->SetMovementMode(MOVE_None);
+                        }
+                        Char->SetHydePersonaMode(EHydePersonaMode::Rage);
+                        Char->SetCurrentLocationLabel(TEXT("Ashgrove Crossroads  ·  Storm Burn-In Stress"));
+                        // Raised south sidewalk curb completely clear of asphalt pursuit lanes!
+                        Char->SetActorLocationAndRotation(FVector(3240.0, -760.0, 108.0), FRotator(0.0f, 26.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+                        PC->SetControlRotation(FRotator(-5.5f, 26.0f, 0.0f));
+                        if (UWorld* Wld = GetWorld())
+                        {
+                            if (TActorIterator<AHydeWorldDirector> DIt(Wld); DIt)
+                            {
+                                DIt->SetWeatherPhase(EHydeWeatherPhase::StormDownpour);
+                                DIt->ActivateBoroughPursuitChase(FVector(4250.0, 60.0, 1.5), 14.0f);
+                                DIt->TriggerStormLightningFlash(2.0f);
+                            }
+                        }
+                        ShowToast(TEXT("PASS V52 THERMAL BURN-IN SOAK — Storm Rain + Active PD Pursuit Strobes + HISM City + Smart-Object Workers"), 10.0f);
+                    }
+                }
+            }
             else if (CaptureMode.StartsWith(TEXT("map_aerial_"), ESearchCase::IgnoreCase))
             {
                 if (APlayerController* PC = GetOwningPlayerController())
@@ -2710,6 +2760,22 @@ void AHydeHUD::DrawHUD()
                     if (APawn* P = PC->GetPawn())
                     {
                         P->SetActorLocationAndRotation(FVector(160.0, -245.0, 94.0), FRotator(0.0f, 2.5f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+                    }
+                }
+                else if (CaptureMode.Equals(TEXT("v52_smart_jobs_street_dressing"), ESearchCase::IgnoreCase))
+                {
+                    PC->SetControlRotation(FRotator(-6.0f, -20.0f, 0.0f));
+                    if (APawn* P = PC->GetPawn())
+                    {
+                        P->SetActorLocationAndRotation(FVector(2160.0, -350.0, 94.0), FRotator(0.0f, -20.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+                    }
+                }
+                else if (CaptureMode.Equals(TEXT("v52_thermal_burnin_soak"), ESearchCase::IgnoreCase))
+                {
+                    PC->SetControlRotation(FRotator(-5.5f, 26.0f, 0.0f));
+                    if (APawn* P = PC->GetPawn())
+                    {
+                        P->SetActorLocationAndRotation(FVector(3240.0, -760.0, 108.0), FRotator(0.0f, 26.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
                     }
                 }
                 else if (CaptureMode.Equals(TEXT("driving_cockpit"), ESearchCase::IgnoreCase))

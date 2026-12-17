@@ -1,6 +1,8 @@
 #include "HydeMetaHumanActor.h"
 #include "HydeCharacter.h"
 #include "HydeSimSubsystem.h"
+#include "HydeSmartJobSlotActor.h"
+#include "EngineUtils.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/PoseableMeshComponent.h"
@@ -1728,15 +1730,104 @@ void AHydeMetaHumanActor::Tick(float DeltaSeconds)
         return;
     }
 
-    // 3. Ambient sidewalk umbrella patrol loop
-    if (bAmbientPatrolWalk && AiState == EHydeNpcAiState::Routine)
+    // 3. Ambient sidewalk umbrella patrol loop OR Smart-Object urban job claim routine!
+    if (AiState == EHydeNpcAiState::Routine)
     {
-        const FVector Fwd = GetActorForwardVector();
-        FVector Loc = GetActorLocation() + Fwd * (PatrolSpeedCmPerSec * DeltaSeconds);
-        if (Fwd.X >= 0.0f && Loc.X > PatrolMaxX) Loc.X = PatrolMinX;
-        else if (Fwd.X < 0.0f && Loc.X < PatrolMinX) Loc.X = PatrolMaxX;
-        SetActorLocation(Loc);
-        SetWalkSpeedRatio(PatrolSpeedCmPerSec);
+        if (bAmbientPatrolWalk)
+        {
+            const FVector Fwd = GetActorForwardVector();
+            FVector Loc = GetActorLocation() + Fwd * (PatrolSpeedCmPerSec * DeltaSeconds);
+            if (Fwd.X >= 0.0f && Loc.X > PatrolMaxX) Loc.X = PatrolMinX;
+            else if (Fwd.X < 0.0f && Loc.X < PatrolMinX) Loc.X = PatrolMaxX;
+            SetActorLocation(Loc);
+            SetWalkSpeedRatio(PatrolSpeedCmPerSec);
+        }
+        else
+        {
+            UpdateSmartJobRoutine(DeltaSeconds);
+        }
+    }
+}
+
+void AHydeMetaHumanActor::ReleaseClaimedJobSlot()
+{
+    if (AHydeSmartJobSlotActor* Slot = ClaimedJobSlot.Get())
+    {
+        Slot->ReleaseSlot(this);
+    }
+    ClaimedJobSlot.Reset();
+    JobSlotStayTimer = 0.0f;
+}
+
+void AHydeMetaHumanActor::UpdateSmartJobRoutine(float DeltaSeconds)
+{
+    if (bEnableForensicCrouchPose || IsDowned() || bInTakedownSequence || bIsHostageShield)
+    {
+        ReleaseClaimedJobSlot();
+        return;
+    }
+
+    UWorld* W = GetWorld();
+    if (!W) return;
+
+    if (!ClaimedJobSlot.IsValid())
+    {
+        JobSearchCooldown -= DeltaSeconds;
+        if (JobSearchCooldown > 0.0f) return;
+        JobSearchCooldown = 2.5f;
+
+        const bool bIsOfficer = (WardrobePreset == EHydeWardrobePreset::AshgrovePD);
+        AHydeSmartJobSlotActor* BestSlot = nullptr;
+        float BestDist = 1400.0f; // Claim nearby urban work slots within 14m of worker's beat
+        for (TActorIterator<AHydeSmartJobSlotActor> SIt(W); SIt; ++SIt)
+        {
+            if (SIt->IsClaimed()) continue;
+            if (SIt->bPoliceOnly != bIsOfficer) continue;
+            const float D = FVector::Dist2D(GetActorLocation(), SIt->GetActorLocation());
+            if (D < BestDist)
+            {
+                BestDist = D;
+                BestSlot = *SIt;
+            }
+        }
+        if (BestSlot && BestSlot->TryClaimSlot(this))
+        {
+            ClaimedJobSlot = BestSlot;
+            JobSlotStayTimer = BestSlot->ShiftDurationSeconds;
+        }
+        return;
+    }
+
+    AHydeSmartJobSlotActor* Slot = ClaimedJobSlot.Get();
+    const FVector TargetLoc = Slot->GetActorLocation();
+    const FVector ToSlot = TargetLoc - GetActorLocation();
+    const float Dist2D = ToSlot.Size2D();
+    if (Dist2D > 42.0f)
+    {
+        const FVector Dir = ToSlot.GetSafeNormal2D();
+        SetActorRotation(FMath::RInterpTo(GetActorRotation(), Dir.Rotation(), DeltaSeconds, 5.0f));
+        FVector NextPos = GetActorLocation() + Dir * (115.0f * DeltaSeconds);
+        NextPos.Z = TargetLoc.Z;
+        SetActorLocation(NextPos);
+        SetWalkingState(true);
+        SetWalkSpeedRatio(115.0f);
+    }
+    else
+    {
+        const FRotator UprightSlotRot(0.0f, Slot->GetActorRotation().Yaw, 0.0f);
+        SetActorRotation(FMath::RInterpTo(GetActorRotation(), UprightSlotRot, DeltaSeconds, 5.5f));
+        SetWalkingState(false);
+        const EHydeCharacterStance DesiredStance = static_cast<EHydeCharacterStance>(FMath::Clamp(Slot->RequiredStanceRaw, 0, 12));
+        if (Stance != DesiredStance)
+        {
+            SetStance(DesiredStance);
+        }
+        JobSlotStayTimer -= DeltaSeconds;
+        if (JobSlotStayTimer <= 0.0f)
+        {
+            ReleaseClaimedJobSlot();
+            JobSearchCooldown = 4.0f;
+        }
     }
 }
 

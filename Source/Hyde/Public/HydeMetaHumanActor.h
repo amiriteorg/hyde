@@ -10,6 +10,7 @@ class UStaticMeshComponent;
 class USpotLightComponent;
 class UGroomComponent;
 class UAnimSequence;
+class AHydeSmartJobSlotActor;
 
 UENUM(BlueprintType)
 enum class EHydeWardrobePreset : uint8
@@ -377,6 +378,8 @@ private:
     void RefreshAssemblyAndProps();
     void ApplyGroundedDownedPose();
     void UpdateLivingNpcAwareness(float DeltaSeconds);
+    void UpdateSmartJobRoutine(float DeltaSeconds);
+    void ReleaseClaimedJobSlot();
     void ShowSpeechBubble(const FString& Line, float DurationSeconds);
     void AttachPhoneProp();
     UAnimSequence* ResolveAnimForStance(bool bIsFemale, EHydeCharacterStance InStance) const;
@@ -413,4 +416,8 @@ private:
     bool bAnimInitialized = false;
     float LiveMotionClock = 0.0f;
     FRotator BaseTorchWorldRot = FRotator::ZeroRotator;
+    UPROPERTY(Transient)
+    TWeakObjectPtr<AHydeSmartJobSlotActor> ClaimedJobSlot;
+    float JobSlotStayTimer = 0.0f;
+    float JobSearchCooldown = 0.0f;
 };
