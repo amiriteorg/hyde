@@ -1,0 +1,87 @@
+# ==============================================================================
+# Hyde — Git Ignore Rules
+# Git tracks code, config, tests, plugins, and docs only.
+# Binary UE5 content and raw art assets live in Diversion or Perforce (NEVER Git).
+# See Docs/GDD.md -> "Workflow and governance".
+# ==============================================================================
+
+# Binary Unreal content and raw art sources (managed in Diversion / Perforce)
+/Content/
+/ArtSource/
+*.uasset
+*.umap
+*.ubulk
+*.uexp
+*.uptnl
+
+# Unreal Engine generated / build / cache artifacts
+/Binaries/
+/Build/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/Platforms/*/Intermediate/
+/Plugins/*/Binaries/
+/Plugins/*/Intermediate/
+/Plugins/*/Content/
+*.VC.db
+*.opensdf
+*.opendb
+*.sdf
+*.sln
+*.suo
+*.xcodeproj/
+*.xcworkspace/
+*.Makefile
+*.pro
+*.pri
+*.kdev4
+.ue4dependencies
+.uedependencies
+compile_commands.json
+
+# C++ standalone sim build artifacts (if built outside UE5 via CMake/Clang)
+/build/
+/cmake-build-*/
+*.o
+*.obj
+*.a
+*.lib
+*.dylib
+*.so
+*.dll
+*.exe
+*.pdb
+*.dSYM/
+
+# Xcode / iOS signing & user state
+xcuserdata/
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.mobileprovision
+*.p12
+*.cer
+ExportOptions.plist
+
+# Python bytecode caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Editor / OS clutter
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Personal / secret build overrides (never commit real personal-build secrets if kept local)
+Config/LocalPersonalOverrides.ini

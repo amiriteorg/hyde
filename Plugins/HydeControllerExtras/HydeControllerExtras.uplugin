@@ -1,0 +1,18 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1.0",
+  "FriendlyName": "Hyde Controller Extras",
+  "Description": "Objective-C++ GCController bridge for iPadOS/iOS DualSense lightbar (heat state), adaptive trigger tension, and CoreHaptics feedback with graceful rumble fallback.",
+  "Category": "Input Devices",
+  "CreatedBy": "Hyde",
+  "EnabledByDefault": true,
+  "Modules": [
+    {
+      "Name": "HydeControllerExtras",
+      "Type": "Runtime",
+      "LoadingPhase": "Default",
+      "PlatformAllowList": ["IOS", "Mac", "Win64", "Android"]
+    }
+  ]
+}
