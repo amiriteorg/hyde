@@ -6,6 +6,7 @@
 
 class AHydeMetaHumanActor;
 class AHydeVehicleActor;
+class UHydeNoirAudioSynthesizer;
 
 UENUM(BlueprintType)
 enum class EHydeWeatherPhase : uint8
@@ -220,4 +221,7 @@ private:
     TObjectPtr<AActor> WarrantSearchlightActor;
     UPROPERTY(Transient)
     TObjectPtr<AActor> ActiveSparkLightActor;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UHydeNoirAudioSynthesizer> NoirAudioSynth;
 };

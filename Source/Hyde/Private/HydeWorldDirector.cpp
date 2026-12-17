@@ -1,5 +1,6 @@
 #include "HydeWorldDirector.h"
 #include "HydeMetaHumanActor.h"
+#include "HydeNoirAudioSynthesizer.h"
 #include "HydeSimSubsystem.h"
 #include "HydeVehicleActor.h"
 #include "Components/DirectionalLightComponent.h"
@@ -29,6 +30,14 @@ AHydeWorldDirector::AHydeWorldDirector()
 void AHydeWorldDirector::BeginPlay()
 {
     Super::BeginPlay();
+    if (!NoirAudioSynth)
+    {
+        NoirAudioSynth = NewObject<UHydeNoirAudioSynthesizer>(this, TEXT("HydeNoirAudioSynth"));
+        if (NoirAudioSynth)
+        {
+            NoirAudioSynth->RegisterComponent();
+        }
+    }
     SyncWorldEntities(0.016f);
 }
 
@@ -45,6 +54,7 @@ void AHydeWorldDirector::TriggerStormLightningFlash(float PeakIntensity)
     LightningFlashAlpha = 1.0f;
     LightningPeakIntensity = FMath::Clamp(PeakIntensity, 1.0f, 5.0f);
     PendingThunderDelay = 1.6f;
+    TriggerProceduralFoleyCue(EHydeFoleyCue::RainThunder);
 }
 
 void AHydeWorldDirector::Activate480VSparkArcAt(const FVector& WorldLocationUE, float DurationSeconds)
@@ -791,10 +801,26 @@ void AHydeWorldDirector::UpdateAdaptiveAudioDirector(const FVector& PlayerLocUE,
         ActiveRainSurface = NextSurface;
         OnAdaptiveAudioStateChanged(ActiveAudioMood, ActiveRainSurface);
     }
+    if (NoirAudioSynth)
+    {
+        float HeartBpm = 72.0f;
+        if (UGameInstance* GI = GetGameInstance())
+        {
+            if (UHydeSimSubsystem* Sim = GI->GetSubsystem<UHydeSimSubsystem>())
+            {
+                HeartBpm = Sim->GetHeartbeatBpm();
+            }
+        }
+        NoirAudioSynth->SetAudioState(ActiveAudioMood, ActiveRainSurface, HeartBpm);
+    }
 }
 
 void AHydeWorldDirector::TriggerProceduralFoleyCue(EHydeFoleyCue Cue)
 {
+    if (NoirAudioSynth)
+    {
+        NoirAudioSynth->TriggerFoley(Cue);
+    }
     switch (Cue)
     {
         case EHydeFoleyCue::TakedownImpact: LastFoleyCueLabel = TEXT("Foley: Takedown Impact"); break;

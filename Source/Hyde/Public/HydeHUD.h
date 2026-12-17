@@ -13,7 +13,8 @@ enum class EHydeOverlayMode : uint8
     Corkboard,
     Ledger,
     CaseMenu,
-    WorldMap
+    WorldMap,
+    WarrantForm
 };
 
 /**
@@ -60,6 +61,18 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Hyde|HUD")
     FString FastTravelToSelectedWaypoint();
 
+    UFUNCTION(BlueprintCallable, Category = "Hyde|HUD")
+    void ToggleWarrantForm();
+
+    UFUNCTION(BlueprintPure, Category = "Hyde|HUD")
+    bool IsWarrantFormOpen() const { return OverlayMode == EHydeOverlayMode::WarrantForm; }
+
+    UFUNCTION(BlueprintCallable, Category = "Hyde|HUD")
+    void CycleWarrantField(int32 FieldIndex);
+
+    UFUNCTION(BlueprintCallable, Category = "Hyde|HUD")
+    FString SubmitCurrentWarrantForm(UHydeSimSubsystem* Sim);
+
     UFUNCTION(BlueprintCallable, Category = "Hyde|Save")
     int64 RollNextProceduralSeed();
 
@@ -105,6 +118,7 @@ private:
     void DrawLedgerOverlay(UHydeSimSubsystem* Sim, float Scale);
     void DrawCaseMenuOverlay(UHydeSimSubsystem* Sim, float Scale);
     void DrawWorldMapOverlay(UHydeSimSubsystem* Sim, float Scale);
+    void DrawWarrantFormOverlay(UHydeSimSubsystem* Sim, float Scale);
     void DrawBelfryReconOverlay(float Scale);
 
     FString ActiveToast;
@@ -112,6 +126,15 @@ private:
     EHydeOverlayMode OverlayMode = EHydeOverlayMode::None;
     int32 SelectedSuspectIndex = 0;
     int32 SelectedMapWaypointIndex = 0;
+    int32 WarrantWeaponIndex = 0;
+    int32 WarrantZoneIndex = 0;
+    int32 WarrantExhibitIndex = 0;
+    bool bHasGradedWarrantVerdict = false;
+    bool bGradedWarrantAccepted = false;
+    bool bGradedWarrantSolved = false;
+    int32 LastGradedWarrantScore = 0;
+    FString LastGradedWarrantGrade = TEXT("—");
+    FString LastGradedWarrantBreakdown;
     bool bWarrantIssued = false;
     bool bWarrantSolvedCorrectly = false;
     FString WarrantVerdictHeadline;

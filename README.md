@@ -85,6 +85,7 @@ open Hyde.xcodeproj
 | Cycle Triad Persona / Forensic Tool | `Q` / `1–4` | `LB` / `D-Pad` |
 | Active Listening / Mind's Eye | `X` / `V` | `L1` / `R3` |
 | Interactive Borough Map & Fast-Travel | `G` (`R` Cycle, `Enter` Travel) | `View` / `Share` (`LB` Cycle, `A` Travel) |
+| Graded Warrant Exam & Witness Belief Inspector | `P` (`1–4` Cycle Fields, `Enter` File) | `D-Pad` Cycle Fields, `A` File |
 | Forensic Evidence Wall / Redhook Ledger / Case Console | `B` / `N` / `M` | `Y` / `Menu` |
 | Cycle Dynamic Weather | `F8` | — |
 

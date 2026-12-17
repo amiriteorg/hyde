@@ -123,6 +123,98 @@ FString AHydeHUD::FastTravelToSelectedWaypoint()
     return Msg;
 }
 
+namespace
+{
+static const TCHAR* GWarrantWeaponLabels[6] = {
+    TEXT("Forged Combat Blade (Sharp)"),
+    TEXT("Heavy Iron Pipe (Blunt)"),
+    TEXT("Taut Piano Wire (Garrote)"),
+    TEXT("Corliss Lab Toxin (Poison)"),
+    TEXT("Staged Rooftop Fall (Fall)"),
+    TEXT("480V Electrified Puddle (Electrical)")
+};
+static const hyde::WeaponTag GWarrantWeaponTags[6] = {
+    hyde::WeaponTag::Sharp,
+    hyde::WeaponTag::Blunt,
+    hyde::WeaponTag::Garrotte,
+    hyde::WeaponTag::Poison,
+    hyde::WeaponTag::Fall,
+    hyde::WeaponTag::Electrical
+};
+static const TCHAR* GWarrantZoneLabels[6] = {
+    TEXT("Corliss College Courtyard"),
+    TEXT("Sal's Diner Back Alley"),
+    TEXT("Ashgrove Precinct & Heights"),
+    TEXT("Ravenhill Park Promenade"),
+    TEXT("Waterfront Pier 14 Quay"),
+    TEXT("Redhook Underground Subway")
+};
+static const char* GWarrantZoneIds[6] = {
+    "college_courtyard",
+    "diner_alley",
+    "ashgrove_heights",
+    "ravenhill_park",
+    "waterfront_piers",
+    "subway_station"
+};
+} // namespace
+
+void AHydeHUD::ToggleWarrantForm()
+{
+    OverlayMode = (OverlayMode == EHydeOverlayMode::WarrantForm) ? EHydeOverlayMode::None : EHydeOverlayMode::WarrantForm;
+}
+
+void AHydeHUD::CycleWarrantField(int32 FieldIndex)
+{
+    switch (FieldIndex)
+    {
+        case 0: ++SelectedSuspectIndex; break;
+        case 1: WarrantWeaponIndex = (WarrantWeaponIndex + 1) % 6; break;
+        case 2: WarrantZoneIndex = (WarrantZoneIndex + 1) % 6; break;
+        case 3: ++WarrantExhibitIndex; break;
+        default: break;
+    }
+}
+
+FString AHydeHUD::SubmitCurrentWarrantForm(UHydeSimSubsystem* Sim)
+{
+    if (!Sim) return TEXT("Simulation unavailable.");
+    hyde::HydeWorld& Raw = Sim->GetRawWorld();
+    const TArray<FHydeResidentView> Suspects = Sim->GetNamedSuspects();
+    const int32 SuspectId = (Suspects.Num() > 0) ? Suspects[FMath::Abs(SelectedSuspectIndex) % Suspects.Num()].ActorId : hyde::kInvalidActor;
+
+    TArray<int32> CollectedIds;
+    for (const auto& Ev : Raw.Evidence())
+    {
+        if (Ev.collectedByPlayer) CollectedIds.Add(Ev.id);
+    }
+    const int32 ExhibitId = (CollectedIds.Num() > 0)
+        ? CollectedIds[FMath::Abs(WarrantExhibitIndex) % CollectedIds.Num()]
+        : hyde::kInvalidEvidence;
+
+    hyde::WarrantForm Form;
+    Form.suspectId = SuspectId;
+    Form.murderWeapon = GWarrantWeaponTags[FMath::Abs(WarrantWeaponIndex) % 6];
+    Form.crimeZoneId = GWarrantZoneIds[FMath::Abs(WarrantZoneIndex) % 6];
+    Form.corroboratingExhibitId = ExhibitId;
+
+    const hyde::WarrantGradeResult Res = Raw.SubmitGradedWarrant(Form);
+    bHasGradedWarrantVerdict = true;
+    bGradedWarrantAccepted = Res.accepted;
+    bGradedWarrantSolved = Res.solvedCorrectly;
+    LastGradedWarrantScore = Res.score;
+    LastGradedWarrantGrade = UTF8_TO_TCHAR(Res.grade.c_str());
+    LastGradedWarrantBreakdown = UTF8_TO_TCHAR(Res.breakdown.c_str());
+    if (Res.accepted)
+    {
+        bWarrantIssued = true;
+        bWarrantSolvedCorrectly = Res.solvedCorrectly;
+        WarrantVerdictHeadline = UTF8_TO_TCHAR(Res.verdictSummary.c_str());
+    }
+    Sim->SyncDualSenseHardware();
+    return UTF8_TO_TCHAR(Res.verdictSummary.c_str());
+}
+
 int64 AHydeHUD::RollNextProceduralSeed()
 {
     CurrentSeedNumber = (CurrentSeedNumber * 6364136223846793005LL + 1442695040888963407LL) & 0x7FFFFFFFLL;
@@ -387,6 +479,10 @@ void AHydeHUD::DrawHUD()
     else if (OverlayMode == EHydeOverlayMode::WorldMap)
     {
         DrawWorldMapOverlay(Sim, Scale);
+    }
+    else if (OverlayMode == EHydeOverlayMode::WarrantForm)
+    {
+        DrawWarrantFormOverlay(Sim, Scale);
     }
 
     // Automated live-gameplay capture & Metal FPS telemetry profiler!
@@ -1901,6 +1997,130 @@ void AHydeHUD::DrawHUD()
                     }
                 }
             }
+            else if (CaptureMode.Equals(TEXT("v51_graded_warrant_exam"), ESearchCase::IgnoreCase))
+            {
+                if (APlayerController* PC = GetOwningPlayerController())
+                {
+                    if (AHydeCharacter* Char = Cast<AHydeCharacter>(PC->GetPawn()))
+                    {
+                        Sim->StartNewLife(2026121702LL, EHydePlayerRole::Detective, 0, 2);
+                        Char->ApplyRoleWardrobe(true);
+                        if (UCharacterMovementComponent* Mv = Char->GetCharacterMovement())
+                        {
+                            Mv->StopMovementImmediately();
+                            Mv->GravityScale = 0.0f;
+                            Mv->SetMovementMode(MOVE_None);
+                        }
+                        Char->SetActorLocationAndRotation(FVector(3420.0, -340.0, 94.0), FRotator(0.0f, -26.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+                        PC->SetControlRotation(FRotator(-5.0f, -26.0f, 0.0f));
+
+                        // Advance past Strike-Again Clock so real murder, clues & fallible witness memories populate organically!
+                        hyde::HydeWorld& Raw = Sim->GetRawWorld();
+                        const int32 WaitSec = Raw.SecondsUntilNextStrike();
+                        if (WaitSec >= 0) Raw.Step(WaitSec + 3600);
+
+                        const hyde::ActorId TrueKiller = Raw.KillerAI().killerActorId;
+                        int32 RealEvIdx = 0;
+                        int32 MatchedZoneIdx = 0;
+                        int32 MatchedWeaponIdx = 0;
+                        for (int32 w = 0; w < 6; ++w)
+                        {
+                            if (GWarrantWeaponTags[w] == Raw.KillerAI().preferredMethod) { MatchedWeaponIdx = w; break; }
+                        }
+                        int32 CollectCount = 0;
+                        for (const auto& Ev : Raw.Evidence())
+                        {
+                            if (Ev.sourceActorId == TrueKiller)
+                            {
+                                Raw.InspectEvidence(Ev.id);
+                                RealEvIdx = CollectCount;
+                                for (int32 z = 0; z < 6; ++z)
+                                {
+                                    if (Ev.zoneId == GWarrantZoneIds[z]) { MatchedZoneIdx = z; break; }
+                                }
+                                break;
+                            }
+                            if (Ev.collectedByPlayer) ++CollectCount;
+                        }
+                        // Populate authentic live witness memories (unobstructed hooded coat-only sighting + wall-occluded loud disturbance + face sighting!)
+                        for (const auto& P : Raw.Props())
+                        {
+                            if (P.isLocked && P.pos.y >= -0.5f)
+                            {
+                                Raw.SetPlayerPose(P.pos, 0.0f);
+                                Raw.EquipDisguise(hyde::DisguiseType::HoodedRaincoat);
+                                Raw.ForceLockLoud(P.id);
+                                break;
+                            }
+                        }
+                        if (Raw.InspectWitnessMemories().size() < 2)
+                        {
+                            for (const auto& P : Raw.Props())
+                            {
+                                if ((P.tags & hyde::kTagFlammable) != 0)
+                                {
+                                    Raw.SetPlayerPose(P.pos, 0.0f);
+                                    Raw.EquipDisguise(hyde::DisguiseType::CivilianCoat);
+                                    Raw.SetPropOnFire(P.id);
+                                    break;
+                                }
+                            }
+                        }
+                        // Also step 5 minutes so witnesses react and rumour distortion/occlusion states finalize
+                        Raw.Step(300);
+
+                        // Align form selection with true killer & collected exhibit, then file real S-Grade warrant!
+                        const TArray<FHydeResidentView> Suspects = Sim->GetNamedSuspects();
+                        for (int32 s = 0; s < Suspects.Num(); ++s)
+                        {
+                            if (Suspects[s].ActorId == TrueKiller) { SelectedSuspectIndex = s; break; }
+                        }
+                        WarrantWeaponIndex = MatchedWeaponIdx;
+                        WarrantZoneIndex = MatchedZoneIdx;
+                        WarrantExhibitIndex = RealEvIdx;
+                        SubmitCurrentWarrantForm(Sim);
+                        OverlayMode = EHydeOverlayMode::WarrantForm;
+                    }
+                }
+            }
+            else if (CaptureMode.Equals(TEXT("v51_ledger_facade_crosscase"), ESearchCase::IgnoreCase))
+            {
+                if (APlayerController* PC = GetOwningPlayerController())
+                {
+                    if (AHydeCharacter* Char = Cast<AHydeCharacter>(PC->GetPawn()))
+                    {
+                        // Case #1 Killer run leaves physical traces -> carries into Case #2 via Redhook Ledger + triggers Jekyll Facade Welfare Check!
+                        hyde::HydeWorld PriorCase;
+                        hyde::WorldConfig PriorCfg;
+                        PriorCfg.seed = 2026121703ULL;
+                        PriorCfg.role = hyde::Role::Killer;
+                        PriorCfg.townMemoryCarryOver = true;
+                        PriorCase.Init(PriorCfg);
+                        if (const hyde::Resident* V = PriorCase.FindResident(2))
+                        {
+                            PriorCase.SetPlayerPose(V->pos, 0.0f);
+                            PriorCase.AttackResident(V->id, hyde::WeaponTag::Sharp);
+                        }
+                        const auto CarriedTraces = PriorCase.ExtractCarryOverTraces();
+
+                        Sim->StartNewLife(2026121704LL, EHydePlayerRole::Killer, 0, 2);
+                        hyde::HydeWorld& Raw = Sim->GetRawWorld();
+                        Raw.ImportPriorCaseTraces(CarriedTraces, 2);
+                        Raw.AdjustSerumLevel(85.0f);
+                        Raw.Step(62 * hyde::kSecondsPerHour); // Erode Jekyll facade -> trigger welfare check at realistic cracked level!
+
+                        if (UCharacterMovementComponent* Mv = Char->GetCharacterMovement())
+                        {
+                            Mv->StopMovementImmediately();
+                            Mv->GravityScale = 0.0f;
+                            Mv->SetMovementMode(MOVE_None);
+                        }
+                        Char->SetActorLocationAndRotation(FVector(160.0, -245.0, 94.0), FRotator(0.0f, 2.5f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+                        PC->SetControlRotation(FRotator(-4.5f, 2.5f, 0.0f));
+                        OverlayMode = EHydeOverlayMode::Ledger;
+                    }
+                }
+            }
             else if (CaptureMode.StartsWith(TEXT("map_aerial_"), ESearchCase::IgnoreCase))
             {
                 if (APlayerController* PC = GetOwningPlayerController())
@@ -2474,6 +2694,22 @@ void AHydeHUD::DrawHUD()
                     if (APawn* P = PC->GetPawn())
                     {
                         P->SetActorLocationAndRotation(FVector(3420.0, -340.0, 94.0), FRotator(0.0f, -26.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+                    }
+                }
+                else if (CaptureMode.Equals(TEXT("v51_graded_warrant_exam"), ESearchCase::IgnoreCase))
+                {
+                    PC->SetControlRotation(FRotator(-5.0f, -26.0f, 0.0f));
+                    if (APawn* P = PC->GetPawn())
+                    {
+                        P->SetActorLocationAndRotation(FVector(3420.0, -340.0, 94.0), FRotator(0.0f, -26.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+                    }
+                }
+                else if (CaptureMode.Equals(TEXT("v51_ledger_facade_crosscase"), ESearchCase::IgnoreCase))
+                {
+                    PC->SetControlRotation(FRotator(-4.5f, 2.5f, 0.0f));
+                    if (APawn* P = PC->GetPawn())
+                    {
+                        P->SetActorLocationAndRotation(FVector(160.0, -245.0, 94.0), FRotator(0.0f, 2.5f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
                     }
                 }
                 else if (CaptureMode.Equals(TEXT("driving_cockpit"), ESearchCase::IgnoreCase))
@@ -4316,6 +4552,16 @@ void AHydeHUD::DrawLedgerOverlay(UHydeSimSubsystem* Sim, float Scale)
         LeadBanner = FString::Printf(TEXT("ARREST WARRANT SIGNED: DRAGNET CLOSES ON %s"), *WarrantTarget);
         LeadDeck   = TEXT("Cruisers seal Corliss Avenue beneath sweeping aerial searchlights as Precinct 76th moves to apprehend.");
     }
+    else if (Sim->GetPriorCaseTraceCount() > 0)
+    {
+        LeadBanner = FString::Printf(TEXT("COLD CASE MATCH (CASE #%d): PRIOR EVIDENCE SURFACES"), Sim->GetCaseNumber());
+        const FString PriorSum = Sim->GetRawWorld().PriorCaseTraces().empty()
+            ? TEXT("Unresolved physical traces")
+            : FString(UTF8_TO_TCHAR(Sim->GetRawWorld().PriorCaseTraces().front().summary.c_str()));
+        LeadDeck = FString::Printf(TEXT("Ledger archive links %d prior traces (%s)%s"),
+            Sim->GetPriorCaseTraceCount(), *PriorSum.Left(32),
+            Sim->IsWelfareCheckTriggered() ? TEXT(" · Corliss Dean orders welfare check!") : TEXT("."));
+    }
     else if (Char && Char->IsBodegaVHSSeized())
     {
         LeadBanner = TEXT("HICKS STREET BODEGA VHS REEL IDENTIFIES 21:44 GETAWAY COUPE");
@@ -4802,4 +5048,198 @@ void AHydeHUD::DrawWorldMapOverlay(UHydeSimSubsystem* Sim, float Scale)
                     FLinearColor(0.036f, 0.056f, 0.088f, 0.94f), FLinearColor(0.28f, 0.86f, 1.0f, 0.36f));
     DrawShadowText(TEXT("[LB / R] Cycle Destination    ·    [A / Enter] Fast-Travel Now    ·    [G / View] Return to Street    ·    6 Avenues · 5 Interiors · Rooftops"),
                    FLinearColor(0.92f, 0.96f, 1.0f, 0.98f), X + 42.0f * Scale, Y + H - 41.0f * Scale, SmallFont, 0.78f * Scale);
+}
+
+void AHydeHUD::DrawWarrantFormOverlay(UHydeSimSubsystem* Sim, float Scale)
+{
+    UFont* Font = GEngine->GetMediumFont();
+    UFont* SmallFont = GEngine->GetSmallFont();
+    const float W = 980.0f * Scale;
+    const float H = 600.0f * Scale;
+    const float X = (Canvas->SizeX - W) * 0.5f;
+    const float Y = (Canvas->SizeY - H) * 0.5f;
+
+    const FLinearColor Cyan(0.28f, 0.86f, 1.0f, 0.96f);
+    const FLinearColor Gold(0.95f, 0.76f, 0.30f, 0.96f);
+    const FLinearColor Crimson(0.96f, 0.28f, 0.24f, 0.96f);
+    const FLinearColor Emerald(0.24f, 0.92f, 0.58f, 0.96f);
+
+    DrawRect(FLinearColor(0.006f, 0.010f, 0.018f, 0.74f), 0.0f, 0.0f, Canvas->SizeX, Canvas->SizeY);
+    DrawGlassCard(X, Y, W, H, 14.0f * Scale, FLinearColor(0.024f, 0.038f, 0.062f, 0.96f), Gold);
+    DrawLine(X + 24.0f * Scale, Y + 54.0f * Scale, X + W - 24.0f * Scale, Y + 54.0f * Scale, FLinearColor(0.95f, 0.76f, 0.30f, 0.30f), 1.2f);
+
+    // Header Bar + Live Strike-Again Clock & Adaptive Noir Audio State
+    DrawCircleFilled(X + 26.0f * Scale, Y + 27.0f * Scale, 4.5f * Scale, Gold);
+    DrawShadowText(TEXT("PRECINCT 76TH  ·  GRADED WARRANT EXAM & WITNESS BELIEF INSPECTOR"),
+                   FLinearColor(0.96f, 0.98f, 1.0f, 1.0f), X + 40.0f * Scale, Y + 17.0f * Scale, Font, 0.94f * Scale);
+
+    FString AudioTag = TEXT("AUDIO: CALM · STREET RAIN");
+    if (UWorld* Wld = GetWorld())
+    {
+        if (TActorIterator<AHydeWorldDirector> DIt(Wld); DIt)
+        {
+            AudioTag = FString::Printf(TEXT("AUDIO: %s · %s"), *DIt->GetAudioMoodLabel(), *DIt->GetRainSurfaceLabel());
+        }
+    }
+    const FString StrikeStr = Sim->GetStrikeAgainCountdownLabel();
+    const FString TopRightStatus = bGradedWarrantSolved
+        ? FString::Printf(TEXT("CASE CLOSED · GRADE %s   ·   [P] Close"), *LastGradedWarrantGrade)
+        : FString::Printf(TEXT("STRIKE CLOCK: %s   ·   [P] Close"), *StrikeStr);
+    DrawShadowText(TopRightStatus, bGradedWarrantSolved ? Emerald : FLinearColor(0.96f, 0.78f, 0.34f, 0.94f),
+                   X + W - 294.0f * Scale, Y + 21.0f * Scale, SmallFont, 0.76f * Scale);
+
+    // LEFT COLUMN (456px): 4-Field Graded Warrant Accusation Form (100 Points Total)
+    const float Col1X = X + 24.0f * Scale;
+    const float ColW = 456.0f * Scale;
+    const float TopY = Y + 68.0f * Scale;
+
+    DrawShadowText(TEXT("MAGISTRATE 4-FIELD WARRANT FILING (100 PTS · SHADOWS OF DOUBT EXAM)"),
+                   Gold, Col1X, TopY, SmallFont, 0.76f * Scale);
+
+    const hyde::HydeWorld& Raw = Sim->GetRawWorld();
+    const TArray<FHydeResidentView> Suspects = Sim->GetNamedSuspects();
+    FString SuspectName = TEXT("No Named Suspects");
+    FString SuspectRole = TEXT("—");
+    if (Suspects.Num() > 0)
+    {
+        const FHydeResidentView& S = Suspects[FMath::Abs(SelectedSuspectIndex) % Suspects.Num()];
+        SuspectName = S.DisplayName;
+        SuspectRole = S.RoleTitle;
+    }
+
+    TArray<const hyde::EvidenceRecord*> CollectedEv;
+    for (const auto& Ev : Raw.Evidence())
+    {
+        if (Ev.collectedByPlayer) CollectedEv.Add(&Ev);
+    }
+    FString ExhibitTitle = TEXT("NO COLLECTED EXHIBIT (WILL BE REJECTED!)");
+    FString ExhibitSub = TEXT("Inspect scene clues with [F] UV/Luminol before filing warrant");
+    if (CollectedEv.Num() > 0)
+    {
+        const hyde::EvidenceRecord* E = CollectedEv[FMath::Abs(WarrantExhibitIndex) % CollectedEv.Num()];
+        ExhibitTitle = FString::Printf(TEXT("EXHIBIT #%d · %s"), E->id, *FString(UTF8_TO_TCHAR(E->summary.c_str())).Left(38));
+        FString FullDetail = UTF8_TO_TCHAR(E->forensicDetail.c_str());
+        if (FullDetail.Len() > 64)
+        {
+            int32 Cut = 64;
+            for (int32 c = 64; c >= 40; --c) { if (FullDetail[c] == ' ') { Cut = c; break; } }
+            FullDetail = FullDetail.Left(Cut) + TEXT("...");
+        }
+        ExhibitSub = FullDetail;
+    }
+
+    struct FFieldRow { const TCHAR* Key; const TCHAR* Pts; FString Val; FString Sub; FLinearColor Accent; };
+    const FFieldRow Rows[4] = {
+        { TEXT("[1] SUSPECT IDENTITY"),      TEXT("40 PTS"), SuspectName, SuspectRole, Crimson },
+        { TEXT("[2] MURDER WEAPON / METHOD"),TEXT("20 PTS"), FString(GWarrantWeaponLabels[FMath::Abs(WarrantWeaponIndex) % 6]), TEXT("Forensic trauma & tool-mark match"), Gold },
+        { TEXT("[3] CRIME / DISPOSAL ZONE"), TEXT("20 PTS"), FString(GWarrantZoneLabels[FMath::Abs(WarrantZoneIndex) % 6]), TEXT("Verified crime-scene or river-return sector"), Cyan },
+        { TEXT("[4] CORROBORATING EXHIBIT"), TEXT("20 PTS"), ExhibitTitle, ExhibitSub, CollectedEv.Num() > 0 ? Emerald : Crimson }
+    };
+
+    for (int32 i = 0; i < 4; ++i)
+    {
+        const float RY = TopY + 24.0f * Scale + i * 74.0f * Scale;
+        DrawRoundedPill(Col1X, RY, ColW, 66.0f * Scale, 9.0f * Scale,
+                        FLinearColor(0.042f, 0.068f, 0.104f, 0.94f),
+                        FLinearColor(Rows[i].Accent.R, Rows[i].Accent.G, Rows[i].Accent.B, 0.50f));
+        DrawShadowText(Rows[i].Key, Rows[i].Accent, Col1X + 14.0f * Scale, RY + 8.0f * Scale, SmallFont, 0.74f * Scale);
+        DrawShadowText(Rows[i].Pts, FLinearColor(0.70f, 0.80f, 0.90f, 0.88f), Col1X + ColW - 58.0f * Scale, RY + 8.0f * Scale, SmallFont, 0.72f * Scale);
+        DrawShadowText(Rows[i].Val.Left(48), FLinearColor(0.98f, 0.99f, 1.0f, 1.0f), Col1X + 14.0f * Scale, RY + 26.0f * Scale, Font, 0.86f * Scale);
+        DrawShadowText(Rows[i].Sub.Left(68), FLinearColor(0.76f, 0.85f, 0.93f, 0.90f), Col1X + 14.0f * Scale, RY + 46.0f * Scale, SmallFont, 0.70f * Scale);
+    }
+
+    // Magistrate Graded Verdict Stamp Card (Bottom Left)
+    const float StampY = TopY + 324.0f * Scale;
+    const FLinearColor StampCol = !bHasGradedWarrantVerdict ? Cyan
+                                : (bGradedWarrantSolved ? Emerald : Crimson);
+    DrawRoundedPill(Col1X, StampY, ColW, 134.0f * Scale, 10.0f * Scale,
+                    !bHasGradedWarrantVerdict ? FLinearColor(0.036f, 0.062f, 0.098f, 0.94f)
+                    : (bGradedWarrantSolved ? FLinearColor(0.035f, 0.125f, 0.088f, 0.95f) : FLinearColor(0.145f, 0.040f, 0.048f, 0.95f)),
+                    StampCol);
+
+    if (bHasGradedWarrantVerdict)
+    {
+        DrawShadowText(FString::Printf(TEXT("MAGISTRATE VERDICT  ·  GRADE %s  (%d / 100)"), *LastGradedWarrantGrade, LastGradedWarrantScore),
+                       StampCol, Col1X + 16.0f * Scale, StampY + 14.0f * Scale, Font, 0.96f * Scale);
+        FString CompactBreakdown = LastGradedWarrantBreakdown;
+        int32 DotPos = INDEX_NONE;
+        if (CompactBreakdown.FindChar(TEXT('·'), DotPos))
+        {
+            CompactBreakdown = CompactBreakdown.Mid(DotPos + 1).TrimStartAndEnd();
+        }
+        CompactBreakdown.ReplaceInline(TEXT(" | "), TEXT("  ·  "));
+        DrawShadowText(CompactBreakdown, FLinearColor(0.95f, 0.97f, 1.0f, 0.98f),
+                       Col1X + 16.0f * Scale, StampY + 42.0f * Scale, SmallFont, 0.72f * Scale);
+        const FString StatusMsg = bGradedWarrantSolved
+            ? TEXT("VERIFIED CONVICTION · Evidence traces held in Redhook Magistrate Court.")
+            : (bGradedWarrantAccepted ? TEXT("WRONGFUL ARREST SCANDAL · Precinct Morale -22% · True Killer Free!")
+                                      : TEXT("MAGISTRATE REJECTED · Attach a real collected physical exhibit."));
+        DrawShadowText(StatusMsg, FLinearColor(0.90f, 0.94f, 0.98f, 0.94f),
+                       Col1X + 16.0f * Scale, StampY + 66.0f * Scale, SmallFont, 0.74f * Scale);
+    }
+    else
+    {
+        DrawShadowText(TEXT("AWAITING MAGISTRATE FILING  ·  [ENTER / A] SUBMIT"),
+                       Cyan, Col1X + 16.0f * Scale, StampY + 16.0f * Scale, Font, 0.92f * Scale);
+        DrawShadowText(TEXT("Magistrate rejects bogus/uncollected exhibits. Wrongful arrest costs -22% Morale."),
+                       FLinearColor(0.84f, 0.90f, 0.96f, 0.92f), Col1X + 16.0f * Scale, StampY + 46.0f * Scale, SmallFont, 0.74f * Scale);
+    }
+    DrawShadowText(FString::Printf(TEXT("PRECINCT MORALE: %d%%   ·   %s"),
+                   FMath::RoundToInt(Sim->GetPrecinctMorale() * 100.0f), *AudioTag),
+                   Gold, Col1X + 16.0f * Scale, StampY + 102.0f * Scale, SmallFont, 0.74f * Scale);
+
+    // RIGHT COLUMN (456px): Live Fallible Witness Belief Inspector (InspectWitnessMemories!)
+    const float Col2X = Col1X + ColW + 20.0f * Scale;
+    DrawShadowText(TEXT("LIVE WITNESS BELIEF INSPECTOR (WALL-OCCLUDED & FALLIBLE MEMORY)"),
+                   Cyan, Col2X, TopY, SmallFont, 0.76f * Scale);
+
+    const std::vector<hyde::WitnessBeliefAudit> Audits = Raw.InspectWitnessMemories();
+    if (Audits.empty())
+    {
+        DrawRoundedPill(Col2X, TopY + 24.0f * Scale, ColW, 120.0f * Scale, 10.0f * Scale,
+                        FLinearColor(0.036f, 0.056f, 0.088f, 0.90f), FLinearColor(0.32f, 0.56f, 0.76f, 0.34f));
+        DrawShadowText(TEXT("NO EYEWITNESS BELIEFS RECORDED YET"), FLinearColor(0.92f, 0.96f, 1.0f, 0.96f),
+                       Col2X + 16.0f * Scale, TopY + 46.0f * Scale, Font, 0.88f * Scale);
+        DrawShadowText(TEXT("Canvass Redhook streets after incidents. Building walls block visual IDs;"),
+                       FLinearColor(0.76f, 0.84f, 0.92f, 0.90f), Col2X + 16.0f * Scale, TopY + 78.0f * Scale, SmallFont, 0.74f * Scale);
+        DrawShadowText(TEXT("low-light or hooded sightings log coat-only fallible beliefs."),
+                       FLinearColor(0.76f, 0.84f, 0.92f, 0.90f), Col2X + 16.0f * Scale, TopY + 98.0f * Scale, SmallFont, 0.74f * Scale);
+    }
+    else
+    {
+        const int32 ShowCount = FMath::Min<int32>(static_cast<int32>(Audits.size()), 5);
+        for (int32 a = 0; a < ShowCount; ++a)
+        {
+            const hyde::WitnessBeliefAudit& M = Audits[a];
+            const float MY = TopY + 24.0f * Scale + a * 87.0f * Scale;
+            const FLinearColor RelCol = M.heardOnly ? FLinearColor(0.62f, 0.72f, 0.84f, 0.94f)
+                                      : (M.distorted ? Crimson : (M.sawFace ? Emerald : Gold));
+            const TCHAR* RelTag = M.heardOnly ? TEXT("WALL-OCCLUDED · AUDIO ONLY")
+                                : (M.distorted ? TEXT("RUMOUR DISTORTED")
+                                : (M.sawFace ? TEXT("CLEAR FACE ID") : TEXT("COAT ONLY · FACE OBSCURED")));
+
+            DrawRoundedPill(Col2X, MY, ColW, 79.0f * Scale, 9.0f * Scale,
+                            FLinearColor(0.038f, 0.060f, 0.094f, 0.94f),
+                            FLinearColor(RelCol.R, RelCol.G, RelCol.B, 0.44f));
+
+            const FString WName = UTF8_TO_TCHAR(M.witnessName.c_str());
+            DrawShadowText(FString::Printf(TEXT("%s  ·  CONF %d%%"), *WName.ToUpper(), FMath::RoundToInt(M.confidence * 100.0f)),
+                           FLinearColor(0.96f, 0.98f, 1.0f, 1.0f), Col2X + 14.0f * Scale, MY + 9.0f * Scale, SmallFont, 0.78f * Scale);
+            DrawShadowText(RelTag, RelCol, Col2X + ColW - 196.0f * Scale, MY + 9.0f * Scale, SmallFont, 0.72f * Scale);
+
+            // Confidence bar
+            DrawRect(FLinearColor(0.08f, 0.12f, 0.18f, 0.95f), Col2X + 14.0f * Scale, MY + 30.0f * Scale, ColW - 28.0f * Scale, 5.0f * Scale);
+            DrawRect(RelCol, Col2X + 14.0f * Scale, MY + 30.0f * Scale, (ColW - 28.0f * Scale) * FMath::Clamp(M.confidence, 0.05f, 1.0f), 5.0f * Scale);
+
+            const FString MSum = UTF8_TO_TCHAR(M.summary.c_str());
+            DrawShadowText(MSum.Left(76), FLinearColor(0.84f, 0.90f, 0.96f, 0.94f),
+                           Col2X + 14.0f * Scale, MY + 44.0f * Scale, SmallFont, 0.70f * Scale);
+        }
+    }
+
+    // Bottom Controls Footer
+    DrawRoundedPill(X + 24.0f * Scale, Y + H - 52.0f * Scale, W - 48.0f * Scale, 36.0f * Scale, 8.0f * Scale,
+                    FLinearColor(0.036f, 0.056f, 0.088f, 0.94f), FLinearColor(0.95f, 0.76f, 0.30f, 0.36f));
+    DrawShadowText(TEXT("[1–4 / D-Pad] Cycle Suspect / Weapon / Zone / Exhibit   ·   [Enter / A] File Graded Warrant   ·   [P] Close   ·   0 Through-Wall Sightings"),
+                   FLinearColor(0.92f, 0.96f, 1.0f, 0.98f), X + 40.0f * Scale, Y + H - 41.0f * Scale, SmallFont, 0.76f * Scale);
 }

@@ -64,6 +64,7 @@ void AHydePlayerController::SetupInputComponent()
     InputComponent->BindAction(TEXT("CycleWeather"), IE_Pressed, this, &AHydePlayerController::HandleCycleWeather);
     InputComponent->BindAction(TEXT("ToggleCaseMenu"), IE_Pressed, this, &AHydePlayerController::HandleToggleCaseMenu);
     InputComponent->BindAction(TEXT("ToggleWorldMap"), IE_Pressed, this, &AHydePlayerController::HandleToggleWorldMap);
+    InputComponent->BindAction(TEXT("ToggleWarrantForm"), IE_Pressed, this, &AHydePlayerController::HandleToggleWarrantForm);
 }
 
 void AHydePlayerController::PlayerTick(float DeltaTime)
@@ -183,6 +184,11 @@ void AHydePlayerController::HandleContextInteract()
         if (HydeHUD->IsWorldMapOpen())
         {
             HydeHUD->CycleMapWaypoint();
+            return;
+        }
+        if (HydeHUD->IsWarrantFormOpen())
+        {
+            HandleConfirmAccuse();
             return;
         }
         if (HydeHUD->IsCaseMenuOpen())
@@ -373,6 +379,11 @@ void AHydePlayerController::HandleHydeIntelligence()
 {
     if (AHydeHUD* HydeHUD = Cast<AHydeHUD>(GetHUD()))
     {
+        if (HydeHUD->IsWarrantFormOpen())
+        {
+            HydeHUD->CycleWarrantField(0);
+            return;
+        }
         if (HydeHUD->IsWorldMapOpen())
         {
             HydeHUD->CycleMapWaypoint();
@@ -407,6 +418,11 @@ void AHydePlayerController::HandleHydePower()
 {
     if (AHydeHUD* HydeHUD = Cast<AHydeHUD>(GetHUD()))
     {
+        if (HydeHUD->IsWarrantFormOpen())
+        {
+            HydeHUD->CycleWarrantField(1);
+            return;
+        }
         if (HydeHUD->IsWorldMapOpen())
         {
             HydeHUD->CycleMapWaypoint();
@@ -441,6 +457,11 @@ void AHydePlayerController::HandleHydeRage()
 {
     if (AHydeHUD* HydeHUD = Cast<AHydeHUD>(GetHUD()))
     {
+        if (HydeHUD->IsWarrantFormOpen())
+        {
+            HydeHUD->CycleWarrantField(2);
+            return;
+        }
         if (HydeHUD->IsWorldMapOpen())
         {
             HydeHUD->CycleMapWaypoint();
@@ -473,6 +494,14 @@ void AHydePlayerController::HandleHydeRage()
 
 void AHydePlayerController::HandleDialogueExit()
 {
+    if (AHydeHUD* HydeHUD = Cast<AHydeHUD>(GetHUD()))
+    {
+        if (HydeHUD->IsWarrantFormOpen())
+        {
+            HydeHUD->CycleWarrantField(3);
+            return;
+        }
+    }
     if (AHydeCharacter* Char = Cast<AHydeCharacter>(GetPawn()))
     {
         if (Char->IsInConversation())
@@ -622,6 +651,11 @@ void AHydePlayerController::HandleCycleSuspect()
 {
     if (AHydeHUD* HydeHUD = Cast<AHydeHUD>(GetHUD()))
     {
+        if (HydeHUD->IsWarrantFormOpen())
+        {
+            HydeHUD->CycleWarrantField(0);
+            return;
+        }
         if (HydeHUD->IsWorldMapOpen())
         {
             HydeHUD->CycleMapWaypoint();
@@ -652,6 +686,26 @@ void AHydePlayerController::HandleConfirmAccuse()
     {
         const FString Msg = HydeHUD->FastTravelToSelectedWaypoint();
         if (!Msg.IsEmpty()) BroadcastToast(Msg);
+        return;
+    }
+    if (HydeHUD->IsWarrantFormOpen())
+    {
+        if (UGameInstance* GI = GetGameInstance())
+        {
+            if (UHydeSimSubsystem* Sim = GI->GetSubsystem<UHydeSimSubsystem>())
+            {
+                const FString Verdict = HydeHUD->SubmitCurrentWarrantForm(Sim);
+                if (!Verdict.IsEmpty()) BroadcastToast(Verdict);
+                if (UWorld* W = GetWorld())
+                {
+                    if (TActorIterator<AHydeWorldDirector> DIt(W); DIt)
+                    {
+                        const FVector Anchor = GetPawn() ? GetPawn()->GetActorLocation() + FVector(380.0, 0.0, 0.0) : FVector(1680.0, 0.0, 0.0);
+                        DIt->ActivateWarrantRoadblock(Anchor, TEXT("Graded Warrant Target"));
+                    }
+                }
+            }
+        }
         return;
     }
     if (!HydeHUD->IsCorkboardOpen()) return;
@@ -713,5 +767,13 @@ void AHydePlayerController::HandleToggleWorldMap()
     if (AHydeHUD* HydeHUD = Cast<AHydeHUD>(GetHUD()))
     {
         HydeHUD->ToggleWorldMap();
+    }
+}
+
+void AHydePlayerController::HandleToggleWarrantForm()
+{
+    if (AHydeHUD* HydeHUD = Cast<AHydeHUD>(GetHUD()))
+    {
+        HydeHUD->ToggleWarrantForm();
     }
 }

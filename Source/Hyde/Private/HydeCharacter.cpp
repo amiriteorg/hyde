@@ -1050,6 +1050,10 @@ FString AHydeCharacter::TryDetectiveScanOrExposePlant()
 {
     UWorld* W = GetWorld();
     if (!W) return TEXT("");
+    if (TActorIterator<AHydeWorldDirector> DIt(W); DIt)
+    {
+        DIt->TriggerProceduralFoleyCue(EHydeFoleyCue::UVScannerHum);
+    }
     GrabAnimTimer = 0.45f;
     const FVector MyLoc = GetActorLocation();
 
@@ -2801,6 +2805,13 @@ FString AHydeCharacter::TriggerVanguardCustodyDrop()
 
 FString AHydeCharacter::TriggerBodegaVHSTape()
 {
+    if (UWorld* W = GetWorld())
+    {
+        if (TActorIterator<AHydeWorldDirector> DIt(W); DIt)
+        {
+            DIt->TriggerProceduralFoleyCue(EHydeFoleyCue::VHSDeckClunk);
+        }
+    }
     if (bDetectiveRoleActive)
     {
         bBodegaVHSSeized = true;

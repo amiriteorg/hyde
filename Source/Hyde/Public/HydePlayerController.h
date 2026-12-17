@@ -66,6 +66,7 @@ protected:
     void HandleCycleWeather();
     void HandleToggleCaseMenu();
     void HandleToggleWorldMap();
+    void HandleToggleWarrantForm();
 
 private:
     void ExecuteActionSlot(int32 SlotIndex);
