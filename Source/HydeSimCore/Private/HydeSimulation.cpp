@@ -447,10 +447,14 @@ void HydeWorld::UpdatePlayerObligationAndMeters(int32_t dt) {
 
     if (day > player_.lastObligationDay) {
         if (!player_.obligationCompletedToday && config_.role == Role::Killer) {
-            // Missed yesterday's class/shift → Routine Break logged permanently!
+            // Missed yesterday's class/shift → Routine Break + Jekyll Facade crack!
             player_.routineBreaks++;
             player_.reputationCollege = std::max(0.0f, player_.reputationCollege - 0.08f);
             player_.stress = std::min(1.0f, player_.stress + 0.06f);
+            player_.facade.consecutiveMissedObligations++;
+            player_.facade.facultyStanding = std::max(0.0f, player_.facade.facultyStanding - 0.14f);
+            player_.facade.alibiQuality = std::max(0.0f, player_.facade.alibiQuality - 0.12f);
+            player_.facade.welfareCheckRisk = std::min(1.0f, player_.facade.welfareCheckRisk + 0.28f);
             EvidenceRecord rb;
             rb.kind = EvidenceKind::RoutineBreak;
             rb.chainRole = ChainRole::Opportunity;
@@ -474,12 +478,34 @@ void HydeWorld::UpdatePlayerObligationAndMeters(int32_t dt) {
         player_.obligationCompletedToday = true;
         player_.stress = std::max(0.0f, player_.stress - 0.12f);
         player_.reputationCollege = std::min(1.0f, player_.reputationCollege + 0.04f);
+        player_.facade.consecutiveMissedObligations = 0;
+        player_.facade.facultyStanding = std::min(1.0f, player_.facade.facultyStanding + 0.08f);
+        player_.facade.alibiQuality = std::min(1.0f, player_.facade.alibiQuality + 0.12f);
+        player_.facade.welfareCheckRisk = std::max(0.0f, player_.facade.welfareCheckRisk - 0.22f);
+        if (player_.facade.welfareCheckRisk < 0.40f) {
+            player_.facade.welfareCheckTriggered = false;
+        }
         PushFeedEvent("world", "Double life maintained: attended your scheduled obligation.");
     }
 
-    // Gentle stress drift when awake late (01:00 - 05:00)
+    // Late-night fatigue & Hyde metabolism pressure on Jekyll double-life facade (Papers, Please / Dexter loop)
     if (hour >= 1 && hour < 5) {
         player_.stress = std::min(1.0f, player_.stress + static_cast<float>(dt) / (18.0f * kSecondsPerHour));
+        player_.facade.sleepDebt = std::min(1.0f, player_.facade.sleepDebt + static_cast<float>(dt) / (10.0f * kSecondsPerHour));
+        player_.facade.alibiQuality = std::max(0.0f, player_.facade.alibiQuality - static_cast<float>(dt) / (28.0f * kSecondsPerHour));
+    }
+    if (config_.role == Role::Killer && (metabolism_.phase == SerumPhase::NascentHyde || metabolism_.phase == SerumPhase::ApexHyde)) {
+        const float rate = (metabolism_.phase == SerumPhase::ApexHyde) ? 0.00020f : 0.00008f;
+        player_.facade.alibiQuality = std::max(0.0f, player_.facade.alibiQuality - rate * static_cast<float>(dt));
+        player_.facade.welfareCheckRisk = std::min(1.0f, player_.facade.welfareCheckRisk + rate * 0.65f * static_cast<float>(dt));
+    }
+    if (config_.role == Role::Killer && player_.facade.sleepDebt > 0.72f) {
+        player_.facade.welfareCheckRisk = std::min(1.0f, player_.facade.welfareCheckRisk + static_cast<float>(dt) / (24.0f * kSecondsPerHour));
+    }
+    if (config_.role == Role::Killer && player_.facade.welfareCheckRisk >= 0.75f && !player_.facade.welfareCheckTriggered) {
+        player_.facade.welfareCheckTriggered = true;
+        police_.dolanSuspicionOfPlayer = std::min(1.0f, police_.dolanSuspicionOfPlayer + 0.18f);
+        PushFeedEvent("police", "FACADE CRACK: Corliss faculty & Ashgrove Precinct opened a welfare check on your unexcused absences!");
     }
 }
 
@@ -576,6 +602,33 @@ void HydeWorld::NotifyWitnessesOfEvent(const Vec3& eventPos,
         if (actorId == kPlayerId && player_.hiddenInShadows && dist > 3.0f) continue;
         if (dist > loudnessRadius) continue;
 
+        // Pass V50 Wall-Occlusion Line-of-Sight Invariant: witnesses NEVER visually identify anyone through solid building walls!
+        const bool hasLOS = HasLineOfSight2D(r.pos, eventPos);
+        if (!hasLOS) {
+            if (loudnessRadius <= 12.0f) {
+                continue;  // Quiet action behind solid masonry — completely unseen & unheard!
+            }
+            MemoryEpisode heard;
+            heard.id = nextMemoryId_++;
+            heard.subjectActorId = kInvalidActor;  // Cannot identify face or culprit through brick wall
+            heard.zoneId = zoneId;
+            heard.whenTick = simTick_;
+            heard.observedDisguise = DisguiseType::CivilianCoat;
+            heard.eventKind = "heard_disturbance";
+            heard.summary = "Heard loud commotion from behind wall near " + zoneId + " (no visual)";
+            heard.confidence = std::clamp(0.32f * std::max(0.2f, 1.0f - (dist / (loudnessRadius + 1.0f))), 0.10f, 0.35f);
+            heard.sawFace = false;
+            heard.sawCoatOnly = false;
+            heard.heardOnly = true;
+            heard.occlusionBlocked = true;
+            r.memories.push_back(heard);
+            if (r.memories.size() > 8) {
+                r.memories.erase(r.memories.begin());
+            }
+            r.needFear = std::min(1.0f, r.needFear + severity * 0.25f);
+            continue;
+        }
+
         // Disguise recognition: strangers are fooled more easily; acquaintances/coworkers recognize closer
         float disguisePenalty = 1.0f;
         if (disguise == DisguiseType::HoodedRaincoat) disguisePenalty = 0.50f;
@@ -587,17 +640,24 @@ void HydeWorld::NotifyWitnessesOfEvent(const Vec3& eventPos,
 
         float distFactor = std::max(0.15f, 1.0f - (dist / (loudnessRadius + 1.0f)));
         float confidence = std::clamp(distFactor * lightFactor * r.faceAccuracy * disguisePenalty, 0.12f, 0.98f);
+        const bool sawFace = (confidence >= 0.62f && disguise != DisguiseType::HoodedRaincoat);
 
-        // Promote background pedestrian to active witness memory!
+        // Promote background pedestrian to active witness memory (explicitly fallible: coat-only vs face!)
         MemoryEpisode mem;
         mem.id = nextMemoryId_++;
-        mem.subjectActorId = (confidence > 0.42f) ? actorId : kInvalidActor;
+        mem.subjectActorId = sawFace ? actorId : (confidence > 0.42f ? actorId : kInvalidActor);
         mem.zoneId = zoneId;
         mem.whenTick = simTick_;
         mem.observedDisguise = disguise;
         mem.eventKind = eventKind;
-        mem.summary = summary + " (" + DisguiseName(disguise) + ")";
+        mem.summary = sawFace
+                          ? (summary + " (" + DisguiseName(disguise) + " · clear face ID)")
+                          : (summary + " (saw " + DisguiseName(disguise) + " — face obscured)");
         mem.confidence = confidence;
+        mem.sawFace = sawFace;
+        mem.sawCoatOnly = !sawFace;
+        mem.heardOnly = false;
+        mem.occlusionBlocked = false;
         r.memories.push_back(mem);
         // 8-Slot Episodic Memory Ring Buffer (Spec 03 §5)
         if (r.memories.size() > 8) {

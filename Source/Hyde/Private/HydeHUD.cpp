@@ -46,7 +46,7 @@ struct FHydeMapWaypoint
 static const FHydeMapWaypoint GRedhookWaypoints[8] = {
     { TEXT("CORLISS COLLEGE AVE"),    TEXT("Corliss College  ·  Main Ave"),          TEXT("Grid #1 · Alchemy Lab · Spawn"),      FVector(160.0,   -245.0,  94.0),   2.5f,  false, true  },
     { TEXT("ASHGROVE CROSSROADS"),    TEXT("Ashgrove Crossroads  ·  4-Way"),         TEXT("Clock Tower · PD Pursuit Hub"),       FVector(3420.0,  -340.0,  94.0), -26.0f,  false, false },
-    { TEXT("CORLISS ROOFTOPS (+14M)"),TEXT("Corliss Rooftops  ·  Ashgrove Bridge"),  TEXT("Sky-Bridge Parkour · 3.5x Recon"),    FVector(3580.0,  1460.0, 1516.0), 12.0f,  true,  false },
+    { TEXT("CORLISS ROOFTOPS (+14M)"),TEXT("Corliss Rooftops  ·  Ashgrove Bridge"),  TEXT("Sky-Bridge Parkour · 3.5x Recon"),    FVector(3740.0,  1220.0, 1528.0), -22.0f, true,  false },
     { TEXT("PRECINCT 76TH HQ"),       TEXT("Ashgrove Precinct 76  ·  East Blvd"),    TEXT("Enterable HQ · Evidence Vault"),      FVector(3860.0,  2420.0,  94.0),  84.0f,  false, true  },
     { TEXT("RAVENHILL PARK"),         TEXT("Ravenhill Park  ·  South Quad"),         TEXT("Gazebo · Witnesses · Cut-Through"),   FVector(4650.0, -2450.0,  94.0), 135.0f,  false, false },
     { TEXT("WATERFRONT PIER 14"),     TEXT("Waterfront Piers  ·  Pier 14 Quay"),     TEXT("East River Drop · Tidal Sonar"),      FVector(10080.0, -230.0,  94.0),   5.0f,  false, false },
@@ -1874,10 +1874,10 @@ void AHydeHUD::DrawHUD()
                             Mv->SetMovementMode(MOVE_None);
                         }
                         Char->SetHydePersonaMode(EHydePersonaMode::Intelligence);
-                        Char->SetActorLocationAndRotation(FVector(3580.0, 1460.0, 1516.0), FRotator(0.0f, 12.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+                        Char->SetActorLocationAndRotation(FVector(3740.0, 1220.0, 1528.0), FRotator(0.0f, -22.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
                         Char->SetCurrentLocationLabel(TEXT("Corliss Rooftops  ·  Ashgrove Sky-Bridge"));
-                        PC->SetControlRotation(FRotator(-12.0f, 12.0f, 0.0f));
-                        ShowToast(TEXT("PASS V49 ROOFTOP PARKOUR (+14.2M) — Walkable Ashgrove Sky-Bridge · 3.5x Stealth Recon Active"), 10.0f);
+                        PC->SetControlRotation(FRotator(-15.0f, -22.0f, 0.0f));
+                        ShowToast(TEXT("PASS V49 ROOFTOP PARKOUR (+14.3M) — Walkable Ashgrove Sky-Bridge · 3.5x Stealth Recon Active"), 10.0f);
                     }
                 }
             }
@@ -2462,10 +2462,10 @@ void AHydeHUD::DrawHUD()
                 }
                 else if (CaptureMode.Equals(TEXT("v49_rooftop_catwalk_parkour"), ESearchCase::IgnoreCase))
                 {
-                    PC->SetControlRotation(FRotator(-12.0f, 12.0f, 0.0f));
+                    PC->SetControlRotation(FRotator(-15.0f, -22.0f, 0.0f));
                     if (APawn* P = PC->GetPawn())
                     {
-                        P->SetActorLocationAndRotation(FVector(3580.0, 1460.0, 1516.0), FRotator(0.0f, 12.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+                        P->SetActorLocationAndRotation(FVector(3740.0, 1220.0, 1528.0), FRotator(0.0f, -22.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
                     }
                 }
                 else if (CaptureMode.Equals(TEXT("v49_interactive_borough_map"), ESearchCase::IgnoreCase))
@@ -3789,7 +3789,7 @@ void AHydeHUD::DrawMinimap(UHydeSimSubsystem* Sim, float Scale)
                 : TEXT("UV 395NM"))
         : ((Mode == EHydePersonaMode::Rage) ? TEXT("118KG") : TEXT("72KG"));
     FString SubTag;
-    if (CenterWorld.Z > 850.0)                                           SubTag = FString::Printf(TEXT("CORLISS BELFRY · %s"), RightTag);
+    if (CenterWorld.Z > 850.0)                                           SubTag = FString::Printf(TEXT("%s · %s"), (FVector2D::Distance(FVector2D(CenterWorld.X, CenterWorld.Y), FVector2D(3160.0, -1120.0)) < 550.0) ? TEXT("CORLISS BELFRY") : TEXT("CORLISS ROOFTOPS"), RightTag);
     else if (bPrecinctInt)                                               SubTag = FString::Printf(TEXT("PRECINCT 76 INT · %s"), RightTag);
     else if (bCorlissLab)                                                SubTag = FString::Printf(TEXT("ALCHEMY LAB · %s"), RightTag);
     else if (bBodegaInt)                                                 SubTag = FString::Printf(TEXT("24HR BODEGA · %s"), RightTag);
@@ -4122,10 +4122,11 @@ void AHydeHUD::DrawCorkboardOverlay(UHydeSimSubsystem* Sim, float Scale)
 
     // Case Certainty Progress Strip directly below header
     const float MeterY = Y + 64.0f * Scale;
-    DrawShadowText(FString::Printf(TEXT("CASE CERTAINTY: %.0f%%  (WARRANT THRESHOLD 65%%)"), CertaintyPct),
-                   CertaintyPct >= 65.0f ? Emerald : Gold, X + 24.0f * Scale, MeterY, SmallFont, 0.80f * Scale);
-    const float BarX = X + 340.0f * Scale;
-    const float BarW = W - 366.0f * Scale;
+    const FString StrikeStr = Sim->GetStrikeAgainCountdownLabel();
+    DrawShadowText(FString::Printf(TEXT("CASE CERTAINTY: %.0f%% (WARRANT 65%%)  ·  STRIKE CLOCK: %s"), CertaintyPct, *StrikeStr),
+                   CertaintyPct >= 65.0f ? Emerald : Gold, X + 24.0f * Scale, MeterY, SmallFont, 0.78f * Scale);
+    const float BarX = X + 520.0f * Scale;
+    const float BarW = W - 546.0f * Scale;
     DrawRect(FLinearColor(0.08f, 0.12f, 0.18f, 0.95f), BarX, MeterY + 4.0f * Scale, BarW, 8.0f * Scale);
     DrawRect(CertaintyPct >= 65.0f ? Emerald : Cyan, BarX, MeterY + 4.0f * Scale, BarW * (CertaintyPct / 100.0f), 8.0f * Scale);
     DrawLine(BarX + BarW * 0.65f, MeterY + 1.0f * Scale, BarX + BarW * 0.65f, MeterY + 14.0f * Scale, Gold, 1.6f);
@@ -4426,8 +4427,11 @@ void AHydeHUD::DrawLedgerOverlay(UHydeSimSubsystem* Sim, float Scale)
     DrawText(FString::Printf(TEXT("CONDITION:  %s"), *WeatherStr), Ink, Col3X, ColTop + 28.0f * Scale, SmallFont, 0.78f * Scale);
     DrawText(TEXT("HARBOR TIDE:  1.4 KTS SE EBB"), Ink, Col3X, ColTop + 48.0f * Scale, SmallFont, 0.78f * Scale);
     DrawText(TEXT("VISIBILITY:  LOW COASTAL MIST"), Ink, Col3X, ColTop + 68.0f * Scale, SmallFont, 0.78f * Scale);
-    DrawText(FString::Printf(TEXT("PRECINCT MORALE:  %d%%"), FMath::RoundToInt(Sim->GetPrecinctMorale() * 100.0f)),
-             Ink, Col3X, ColTop + 88.0f * Scale, SmallFont, 0.78f * Scale);
+    DrawText(FString::Printf(TEXT("PRECINCT MORALE:  %d%%  ·  CASE #%d"), FMath::RoundToInt(Sim->GetPrecinctMorale() * 100.0f), Sim->GetCaseNumber()),
+             Ink, Col3X, ColTop + 88.0f * Scale, SmallFont, 0.76f * Scale);
+    DrawText(FString::Printf(TEXT("JEKYLL FACADE ALIBI:  %d%%%s"), FMath::RoundToInt(Sim->GetFacadeAlibiQuality() * 100.0f),
+             Sim->IsWelfareCheckTriggered() ? TEXT(" [CHECK!]") : TEXT("")),
+             Sim->IsWelfareCheckTriggered() ? CrimsonInk : Ink, Col3X, ColTop + 108.0f * Scale, SmallFont, 0.76f * Scale);
 
     // Shadow Scoreboard Box (Detective L vs. Hyde Mastermind!)
     const float SY = ColTop + 132.0f * Scale;
@@ -4690,24 +4694,27 @@ void AHydeHUD::DrawWorldMapOverlay(UHydeSimSubsystem* Sim, float Scale)
     DrawWorldBox( 9400.0, -5480.0, 10300.0,  5950.0, RoadCol); // Waterfront Dr (Harbor N-S)
     DrawWorldBox(-4500.0, -5480.0, -3700.0,  5950.0, RoadCol); // Hicks Street (West N-S)
 
-    // Pass V49 Highlighted +14.2m Ashgrove Rooftop Sky-Bridge
-    const FVector2D CatA = WorldToMap(3500.0, 1460.0);
-    const FVector2D CatB = WorldToMap(4800.0, 1460.0);
+    // Pass V49 Highlighted +14.3m Ashgrove Rooftop Sky-Bridge
+    const FVector2D CatA = WorldToMap(3500.0, 1220.0);
+    const FVector2D CatB = WorldToMap(4800.0, 1220.0);
     DrawLine(CatA.X, CatA.Y, CatB.X, CatB.Y, Gold, 3.2f * Scale);
 
-    // Street Name Micro-Labels
-    const FLinearColor StCol(0.60f, 0.72f, 0.84f, 0.80f);
+    // Street & Landmark Micro-Labels (Clean non-overlapping positions across all 6 avenues!)
+    const FLinearColor StCol(0.68f, 0.80f, 0.92f, 0.86f);
     auto DrawMapLabel = [&](double WX, double WY, const TCHAR* Txt, const FLinearColor& Col)
     {
         const FVector2D P = WorldToMap(WX, WY);
         DrawShadowText(Txt, Col, P.X, P.Y, SmallFont, 0.66f * Scale);
     };
-    DrawMapLabel(-2800.0,   520.0, TEXT("CORLISS AVE"),   StCol);
-    DrawMapLabel( -500.0,  6040.0, TEXT("VANGUARD ST"),   StCol);
-    DrawMapLabel( -500.0, -5620.0, TEXT("MERCER ST"),     StCol);
-    DrawMapLabel( 4720.0,  3400.0, TEXT("ASHGROVE BLVD"), StCol);
-    DrawMapLabel(11650.0,  4200.0, TEXT("EAST RIVER"),    FLinearColor(0.38f, 0.72f, 0.96f, 0.82f));
-    DrawMapLabel( 3820.0, -2550.0, TEXT("RAVENHILL PARK"),Emerald);
+    DrawMapLabel(-3100.0,   780.0, TEXT("CORLISS AVE"),    StCol);
+    DrawMapLabel(-1800.0,  6240.0, TEXT("VANGUARD ST"),    StCol);
+    DrawMapLabel(-1800.0, -4900.0, TEXT("MERCER ST"),      StCol);
+    DrawMapLabel(-4420.0,  2650.0, TEXT("HICKS ST"),       StCol);
+    DrawMapLabel( 4780.0,  3450.0, TEXT("ASHGROVE BLVD"),  StCol);
+    DrawMapLabel( 7350.0, -3550.0, TEXT("WATERFRONT DR"),  StCol);
+    DrawMapLabel(11580.0,   120.0, TEXT("PIER 14"),        FLinearColor(0.92f, 0.95f, 1.0f, 0.88f));
+    DrawMapLabel(11650.0,  4200.0, TEXT("EAST RIVER"),     FLinearColor(0.42f, 0.78f, 1.0f, 0.86f));
+    DrawMapLabel( 3820.0, -1580.0, TEXT("RAVENHILL PARK"), Emerald);
 
     // LIVE Traffic & Patrol Vehicles across Redhook!
     const float TimeSec = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
@@ -4786,7 +4793,7 @@ void AHydeHUD::DrawWorldMapOverlay(UHydeSimSubsystem* Sim, float Scale)
         const FString Title = FString::Printf(TEXT("[%d] %s"), i + 1, WP.Name);
         DrawShadowText(Title, bSel ? Gold : FLinearColor(0.94f, 0.97f, 1.0f, 0.96f),
                        DirX + 12.0f * Scale, RowY + 7.0f * Scale, SmallFont, 0.78f * Scale);
-        DrawShadowText(WP.IntelTag, bSel ? Cyan : FLinearColor(0.68f, 0.78f, 0.88f, 0.86f),
+        DrawShadowText(WP.IntelTag, bSel ? FLinearColor(0.86f, 0.96f, 1.0f, 0.98f) : FLinearColor(0.68f, 0.78f, 0.88f, 0.86f),
                        DirX + 12.0f * Scale, RowY + 25.0f * Scale, SmallFont, 0.69f * Scale);
     }
 

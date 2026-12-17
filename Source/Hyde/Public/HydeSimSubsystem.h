@@ -287,6 +287,25 @@ public:
     UFUNCTION(BlueprintPure, Category = "Hyde|Forensics")
     FString GetMindsEyeSummary(const FString& ZoneId = TEXT("")) const;
 
+    // Pass V50: Graded Arrest Warrant, Strike-Again Clock, Jekyll Facade & Cross-Case Ledger Accessors
+    UFUNCTION(BlueprintPure, Category = "Hyde|Forensics")
+    FString GetStrikeAgainCountdownLabel() const;
+
+    UFUNCTION(BlueprintPure, Category = "Hyde|Player")
+    float GetFacadeAlibiQuality() const;
+
+    UFUNCTION(BlueprintPure, Category = "Hyde|Player")
+    bool IsWelfareCheckTriggered() const;
+
+    UFUNCTION(BlueprintPure, Category = "Hyde|World")
+    int32 GetCaseNumber() const;
+
+    UFUNCTION(BlueprintPure, Category = "Hyde|World")
+    int32 GetPriorCaseTraceCount() const;
+
+    UFUNCTION(BlueprintCallable, Category = "Hyde|Forensics")
+    FString SubmitGradedWarrantForm(int32 SuspectActorId, int32 WeaponTagRaw, const FString& CrimeZoneId, int32 ExhibitId);
+
     hyde::HydeWorld& GetRawWorld() { return WorldSim; }
     const hyde::HydeWorld& GetRawWorld() const { return WorldSim; }
 

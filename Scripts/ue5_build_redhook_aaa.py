@@ -2488,15 +2488,15 @@ def build_interior_hicks_bodega():
 
 def build_pass_v49_rooftop_parkour():
     """PASS V49: Walkable +14.2m Rooftop Catwalk Sky-Bridges & Fire-Escape Parkour Portals spanning Ashgrove Blvd & Precinct Row!"""
-    # 1. Hero Sky-Bridge #1: Spans 12.8m cleanly across Ashgrove Boulevard (+14.2m) linking East Corliss Brownstone #9 to #10!
+    # 1. Hero Sky-Bridge #1: Spans 12.8m cleanly across Ashgrove Boulevard (+14.3m) along open terrace Y=1220 (clear of rear stair bulkheads!)
     spawn_sm(
         "/Game/ArtKit/HeroV49/SM_Rooftop_Catwalk_V49",
-        (4150.0, 1460.0, 1422.0), yaw=0.0, scale=(1.88, 1.05, 1.0),
+        (4150.0, 1220.0, 1432.0), yaw=0.0, scale=(1.88, 1.15, 1.0),
         label="Rooftop_Catwalk_AshgroveBridge_V49", cast_shadow=True,
     )
-    spawn_point_light((3660.0, 1460.0, 1615.0), lumens=240.0, color=(1.0, 0.72, 0.30), radius=520.0,
+    spawn_point_light((3660.0, 1220.0, 1625.0), lumens=260.0, color=(1.0, 0.72, 0.30), radius=540.0,
                       label="RooftopCatwalk_LanternWest_V49", source_radius=10.0, shadows=False, spec_scale=0.35)
-    spawn_point_light((4640.0, 1460.0, 1615.0), lumens=240.0, color=(1.0, 0.72, 0.30), radius=520.0,
+    spawn_point_light((4640.0, 1220.0, 1625.0), lumens=260.0, color=(1.0, 0.72, 0.30), radius=540.0,
                       label="RooftopCatwalk_LanternEast_V49", source_radius=10.0, shadows=False, spec_scale=0.35)
 
     # 2. Sky-Bridge #2: Connects Corliss East Rooftop Rear (Y=1820) directly onto Precinct Row South Rooftop (Y=2400) overlooking Precinct 76th!

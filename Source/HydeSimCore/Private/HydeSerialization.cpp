@@ -97,6 +97,12 @@ uint64_t HydeWorld::ComputeStateHash() const {
     h = Fnv1aMix(h, static_cast<uint64_t>(player_.killsCommitted));
     h = Fnv1aMix(h, static_cast<uint64_t>(player_.draggingBodyId));
     h = Fnv1aMix(h, static_cast<uint64_t>(player_.inventory.size()));
+    h = Fnv1aMix(h, FloatBits(player_.facade.alibiQuality));
+    h = Fnv1aMix(h, FloatBits(player_.facade.facultyStanding));
+    h = Fnv1aMix(h, FloatBits(player_.facade.sleepDebt));
+    h = Fnv1aMix(h, FloatBits(player_.facade.welfareCheckRisk));
+    h = Fnv1aMix(h, static_cast<uint64_t>(caseNumber_));
+    h = Fnv1aMix(h, static_cast<uint64_t>(priorCaseTraces_.size()));
 
     // Police, Precinct GOAP & Killer AI
     h = Fnv1aMix(h, static_cast<uint64_t>(police_.heat));
@@ -236,7 +242,8 @@ std::string HydeWorld::SerializeSaveV2() const {
             out << "MEM|" << r.id << "|" << m.id << "|" << m.subjectActorId << "|" << EscapeField(m.zoneId) << "|"
                 << m.whenTick << "|" << static_cast<int>(m.observedDisguise) << "|" << EscapeField(m.eventKind) << "|"
                 << EscapeField(m.summary) << "|" << m.confidence << "|" << (m.distorted ? 1 : 0) << "|"
-                << m.rumourHops << "\n";
+                << m.rumourHops << "|" << (m.sawFace ? 1 : 0) << "|" << (m.sawCoatOnly ? 1 : 0) << "|"
+                << (m.heardOnly ? 1 : 0) << "|" << (m.occlusionBlocked ? 1 : 0) << "\n";
         }
     }
 
@@ -304,6 +311,14 @@ std::string HydeWorld::SerializeSaveV2() const {
         for (EvidenceId pid : ev.parentNodeIds) {
             out << "DAG|" << ev.id << "|" << pid << "\n";
         }
+    }
+    out << "FACADE|" << player_.facade.alibiQuality << "|" << player_.facade.facultyStanding << "|"
+        << player_.facade.sleepDebt << "|" << player_.facade.welfareCheckRisk << "|"
+        << player_.facade.consecutiveMissedObligations << "|" << (player_.facade.welfareCheckTriggered ? 1 : 0)
+        << "|" << caseNumber_ << "\n";
+    for (const auto& ct : priorCaseTraces_) {
+        out << "CASEHIST|" << ct.caseNumber << "|" << EscapeField(ct.traceKind) << "|" << EscapeField(ct.zoneId)
+            << "|" << EscapeField(ct.summary) << "|" << static_cast<int>(ct.weaponTag) << "|" << ct.suspicionDelta << "\n";
     }
 
     out << "END|" << ComputeStateHash() << "\n";
@@ -498,6 +513,12 @@ bool HydeWorld::DeserializeSave(const std::string& rawPayload, std::string* erro
                     m.confidence = std::stof(f[9]);
                     m.distorted = (std::stoi(f[10]) != 0);
                     m.rumourHops = std::stoi(f[11]);
+                    if (f.size() >= 16) {
+                        m.sawFace = (std::stoi(f[12]) != 0);
+                        m.sawCoatOnly = (std::stoi(f[13]) != 0);
+                        m.heardOnly = (std::stoi(f[14]) != 0);
+                        m.occlusionBlocked = (std::stoi(f[15]) != 0);
+                    }
                     r->memories.push_back(std::move(m));
                 }
             } else if (tag == "PROP" && f.size() >= 14) {
@@ -618,6 +639,23 @@ bool HydeWorld::DeserializeSave(const std::string& rawPayload, std::string* erro
                 if (EvidenceRecord* ev = FindEvidenceMutable(std::stoi(f[1]))) {
                     ev->parentNodeIds.push_back(std::stoi(f[2]));
                 }
+            } else if (tag == "FACADE" && f.size() >= 8) {
+                player_.facade.alibiQuality = std::stof(f[1]);
+                player_.facade.facultyStanding = std::stof(f[2]);
+                player_.facade.sleepDebt = std::stof(f[3]);
+                player_.facade.welfareCheckRisk = std::stof(f[4]);
+                player_.facade.consecutiveMissedObligations = std::stoi(f[5]);
+                player_.facade.welfareCheckTriggered = (std::stoi(f[6]) != 0);
+                caseNumber_ = std::stoi(f[7]);
+            } else if (tag == "CASEHIST" && f.size() >= 7) {
+                PersistentCaseTrace ct;
+                ct.caseNumber = std::stoi(f[1]);
+                ct.traceKind = f[2];
+                ct.zoneId = f[3];
+                ct.summary = f[4];
+                ct.weaponTag = static_cast<WeaponTag>(std::stoi(f[5]));
+                ct.suspicionDelta = std::stof(f[6]);
+                priorCaseTraces_.push_back(std::move(ct));
             } else if (tag == "END" && f.size() >= 2) {
                 sawEnd = true;
             }

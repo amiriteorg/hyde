@@ -1,0 +1,29 @@
+name: Hyde CI (SimCore Determinism, Bot Invariants & Asset Provenance)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  simcore-and-governance:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (C++20 HydeSimCore)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build HydeSimCore, CLI & Tests
+        run: cmake --build build --parallel
+
+      - name: Run Deterministic, Golden-Replay & Bot-Invariant Test Suite
+        run: ctest --test-dir build --output-on-failure --verbose
+
+      - name: Verify Python Procedural Scripts Syntax
+        run: python3 -m py_compile Scripts/ue5_build_redhook_aaa.py Scripts/ci_audit_assets.py
+
+      - name: Run Licence-Log & Binary Governance Audit
+        run: python3 Scripts/ci_audit_assets.py

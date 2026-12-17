@@ -454,3 +454,47 @@ FString UHydeSimSubsystem::GetMindsEyeSummary(const FString& ZoneId) const
     const hyde::MindsEyeSequence Seq = WorldSim.BuildMindsEyeReplay(TCHAR_TO_UTF8(*ZoneId));
     return UTF8_TO_TCHAR(Seq.reconstructionSummary.c_str());
 }
+
+FString UHydeSimSubsystem::GetStrikeAgainCountdownLabel() const
+{
+    const int32 RemSec = WorldSim.SecondsUntilNextStrike();
+    if (RemSec < 0)
+    {
+        return TEXT("INACTIVE");
+    }
+    const int32 Hrs = RemSec / 3600;
+    const int32 Mins = (RemSec % 3600) / 60;
+    return FString::Printf(TEXT("%02dh %02dm%s"), Hrs, Mins, WorldSim.IsStrikeImminent() ? TEXT(" [IMMINENT]") : TEXT(""));
+}
+
+float UHydeSimSubsystem::GetFacadeAlibiQuality() const
+{
+    return WorldSim.Player().facade.alibiQuality;
+}
+
+bool UHydeSimSubsystem::IsWelfareCheckTriggered() const
+{
+    return WorldSim.Player().facade.welfareCheckTriggered;
+}
+
+int32 UHydeSimSubsystem::GetCaseNumber() const
+{
+    return WorldSim.CaseNumber();
+}
+
+int32 UHydeSimSubsystem::GetPriorCaseTraceCount() const
+{
+    return static_cast<int32>(WorldSim.PriorCaseTraces().size());
+}
+
+FString UHydeSimSubsystem::SubmitGradedWarrantForm(int32 SuspectActorId, int32 WeaponTagRaw, const FString& CrimeZoneId, int32 ExhibitId)
+{
+    hyde::WarrantForm Form;
+    Form.suspectId = SuspectActorId;
+    Form.murderWeapon = static_cast<hyde::WeaponTag>(FMath::Clamp(WeaponTagRaw, 0, 8));
+    Form.crimeZoneId = TCHAR_TO_UTF8(*CrimeZoneId);
+    Form.corroboratingExhibitId = ExhibitId;
+    const hyde::WarrantGradeResult Res = WorldSim.SubmitGradedWarrant(Form);
+    SyncDualSenseHardware();
+    return FString::Printf(TEXT("%s (%s)"), UTF8_TO_TCHAR(Res.verdictSummary.c_str()), UTF8_TO_TCHAR(Res.breakdown.c_str()));
+}

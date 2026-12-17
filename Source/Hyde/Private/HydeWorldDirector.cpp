@@ -750,4 +750,80 @@ void AHydeWorldDirector::SyncWorldEntities(float DeltaSeconds)
             }
         }
     }
+
+    // 6. Pass V50: Evaluate Adaptive 4-State Noir Audio Mood & Rain Acoustic Surface Layer!
+    FVector AudioRefLoc = Sim->GetPlayerLocationUE();
+    bool bStealthOrRoof = false;
+    bool bDreadState = (Raw.Police().heat >= hyde::HeatLevel::Lockdown || Raw.IsStrikeImminent());
+    if (APlayerController* PC = World->GetFirstPlayerController())
+    {
+        if (APawn* P = PC->GetPawn())
+        {
+            AudioRefLoc = P->GetActorLocation();
+            bStealthOrRoof = (AudioRefLoc.Z > 850.0 || Raw.Player().sneaking);
+            if (Raw.Metabolism().phase == hyde::SerumPhase::ApexHyde || Raw.Player().bloodyClothing)
+            {
+                bDreadState = true;
+            }
+        }
+    }
+    UpdateAdaptiveAudioDirector(AudioRefLoc, bBoroughPursuitActive || bWarrantRoadblockActive, bStealthOrRoof, bDreadState);
+}
+
+void AHydeWorldDirector::UpdateAdaptiveAudioDirector(const FVector& PlayerLocUE, bool bPursuit, bool bStealthOrElevated, bool bDreadTrigger)
+{
+    const bool bInInterior = (PlayerLocUE.Y < -10000.0) ||
+                             (PlayerLocUE.X >= 3420.0 && PlayerLocUE.X <= 4780.0 && PlayerLocUE.Y >= 6220.0 && PlayerLocUE.Y <= 7400.0) ||
+                             (PlayerLocUE.X >= 820.0  && PlayerLocUE.X <= 2080.0 && PlayerLocUE.Y >= -6760.0 && PlayerLocUE.Y <= -5640.0);
+    const bool bUnderAwning = !bInInterior &&
+                              ((FMath::Abs(PlayerLocUE.Y) > 740.0 && FMath::Abs(PlayerLocUE.Y) < 980.0) ||
+                               (PlayerLocUE.X <= -4420.0 && PlayerLocUE.Y <= -1200.0 && PlayerLocUE.Y >= -1900.0));
+
+    const EHydeRainSurface NextSurface = bInInterior ? EHydeRainSurface::InteriorMuffled
+                                       : (bUnderAwning ? EHydeRainSurface::AwningMetal : EHydeRainSurface::OpenStreet);
+    const EHydeAudioMood NextMood = bPursuit ? EHydeAudioMood::Pursuit
+                                  : (bDreadTrigger ? EHydeAudioMood::Dread
+                                  : (bStealthOrElevated ? EHydeAudioMood::Stalk : EHydeAudioMood::Calm));
+
+    if (NextMood != ActiveAudioMood || NextSurface != ActiveRainSurface)
+    {
+        ActiveAudioMood = NextMood;
+        ActiveRainSurface = NextSurface;
+        OnAdaptiveAudioStateChanged(ActiveAudioMood, ActiveRainSurface);
+    }
+}
+
+void AHydeWorldDirector::TriggerProceduralFoleyCue(EHydeFoleyCue Cue)
+{
+    switch (Cue)
+    {
+        case EHydeFoleyCue::TakedownImpact: LastFoleyCueLabel = TEXT("Foley: Takedown Impact"); break;
+        case EHydeFoleyCue::GarrotePull:    LastFoleyCueLabel = TEXT("Foley: Taut Garrote Wire"); break;
+        case EHydeFoleyCue::UVScannerHum:   LastFoleyCueLabel = TEXT("Foley: 395nm UV Hum"); break;
+        case EHydeFoleyCue::VHSDeckClunk:   LastFoleyCueLabel = TEXT("Foley: Bodega VHS Clunk"); break;
+        case EHydeFoleyCue::RainThunder:    LastFoleyCueLabel = TEXT("Foley: Coastal Thunder"); break;
+    }
+}
+
+FString AHydeWorldDirector::GetAudioMoodLabel() const
+{
+    switch (ActiveAudioMood)
+    {
+        case EHydeAudioMood::Calm:    return TEXT("CALM");
+        case EHydeAudioMood::Stalk:   return TEXT("STALK");
+        case EHydeAudioMood::Pursuit: return TEXT("PURSUIT");
+        case EHydeAudioMood::Dread:   return TEXT("DREAD");
+    }
+    return TEXT("CALM");
+}
+
+FString AHydeWorldDirector::GetRainSurfaceLabel() const
+{
+    switch (ActiveRainSurface)
+    {
+        case EHydeRainSurface::OpenStreet:      return TEXT("STREET RAIN");
+        case EHydeRainSurface::AwningMetal:     return TEXT("AWNING RAIN");
+        case EHydeRainSurface::InteriorMuffled: return TEXT("INTERIOR MUFFLED");
+    }
+    return TEXT("STREET RAIN");
 }

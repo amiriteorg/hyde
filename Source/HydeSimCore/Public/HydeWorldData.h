@@ -130,11 +130,71 @@ struct MemoryEpisode {
     std::string zoneId;
     SimTick whenTick = 0;
     DisguiseType observedDisguise = DisguiseType::CivilianCoat;
-    std::string eventKind;  // "sighting", "crime", "bloody", "trespass", "carrying_body", "tamper", "rumour"
+    std::string eventKind;  // "sighting", "crime", "bloody", "trespass", "carrying_body", "tamper", "rumour", "heard_disturbance"
     std::string summary;
     float confidence = 0.5f;  // 0..1
     bool distorted = false;
     int32_t rumourHops = 0;
+    bool sawFace = false;          // True only with unobstructed LOS + high lighting/proximity
+    bool sawCoatOnly = false;      // Fallible witness saw disguise/silhouette but NOT face
+    bool heardOnly = false;        // Wall-occluded loud disturbance — audio only, zero visual ID
+    bool occlusionBlocked = false; // Recorded if line-of-sight was blocked by building collider
+};
+
+struct WitnessBeliefAudit {
+    ActorId witnessId = kInvalidActor;
+    std::string witnessName;
+    int32_t memoryId = 0;
+    ActorId believedSubjectId = kInvalidActor;
+    DisguiseType observedDisguise = DisguiseType::CivilianCoat;
+    std::string zoneId;
+    std::string eventKind;
+    std::string summary;
+    float confidence = 0.0f;
+    bool sawFace = false;
+    bool sawCoatOnly = false;
+    bool heardOnly = false;
+    bool occlusionBlocked = false;
+    bool distorted = false;
+};
+
+struct FacadeState {
+    float alibiQuality = 0.85f;      // 0..1 — eroded by late-night Hyde runs & missing witnesses
+    float facultyStanding = 0.80f;   // 0..1 — Corliss College / day-job cover credibility
+    float sleepDebt = 0.10f;         // 0..1 — rises past 01:00; triggers erratic tells
+    float welfareCheckRisk = 0.0f;   // 0..1 — >= 0.75 triggers Precinct/Dean welfare check!
+    int32_t consecutiveMissedObligations = 0;
+    bool welfareCheckTriggered = false;
+};
+
+struct WarrantForm {
+    ActorId suspectId = kInvalidActor;
+    WeaponTag murderWeapon = WeaponTag::None;
+    std::string crimeZoneId;
+    EvidenceId corroboratingExhibitId = kInvalidEvidence;
+};
+
+struct WarrantGradeResult {
+    bool accepted = false;
+    bool solvedCorrectly = false;
+    int32_t score = 0;          // 0..100
+    std::string grade = "F";    // S (95+), A (80+), B (65+), C (50+), F (<50)
+    bool suspectMatch = false;
+    bool weaponMatch = false;
+    bool zoneMatch = false;
+    bool exhibitValid = false;
+    EvidenceId citedExhibitId = kInvalidEvidence;
+    std::string breakdown;
+    std::string verdictSummary;
+};
+
+struct PersistentCaseTrace {
+    int32_t caseNumber = 1;
+    std::string traceKind;     // "dropped_weapon", "bodega_vhs", "bloody_sighting", "pier14_sonar", "uncleaned_blood"
+    std::string zoneId;
+    std::string summary;
+    WeaponTag weaponTag = WeaponTag::None;
+    float suspicionDelta = 0.12f;
 };
 
 struct SecretDef {
@@ -443,12 +503,13 @@ struct PlayerState {
     int32_t routineBreaks = 0;
     int32_t cash = 120;
 
-    // Daily obligation
+    // Daily obligation & Jekyll double-life facade pressure (Papers, Please / Dexter pillar)
     std::string obligationZoneId = "college_lecture";
     int32_t obligationHourStart = 9;
     int32_t obligationHourEnd = 12;
     bool obligationCompletedToday = false;
     int32_t lastObligationDay = 1;
+    FacadeState facade;
 };
 
 struct ContextAction {

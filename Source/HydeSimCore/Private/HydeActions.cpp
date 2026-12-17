@@ -34,6 +34,47 @@ Vec3 HydeWorld::ResolveCollision2D(const Vec3& desiredPos, float radius) const {
     return p;
 }
 
+bool HydeWorld::HasLineOfSight2D(const Vec3& fromPos, const Vec3& toPos) const {
+    // Underground subway and rooftops pass above/below street-level solid masonry envelopes
+    if (fromPos.y < -1.5f && toPos.y < -1.5f) return true;
+    const float dx = toPos.x - fromPos.x;
+    const float dz = toPos.z - fromPos.z;
+    if (dx * dx + dz * dz < 1e-4f) return true;
+
+    const float minY = std::min(fromPos.y, toPos.y);
+    for (const auto& c : colliders_) {
+        if (minY >= c.maxY) continue;
+        // Shrink AABB slightly so a person standing flush on a curb against a wall isn't self-occluded
+        const float bMinX = c.minX + 0.08f;
+        const float bMaxX = c.maxX - 0.08f;
+        const float bMinZ = c.minZ + 0.08f;
+        const float bMaxZ = c.maxZ - 0.08f;
+        if (bMinX >= bMaxX || bMinZ >= bMaxZ) continue;
+
+        float tMin = 0.0f;
+        float tMax = 1.0f;
+
+        auto clipAxis = [&](float origin, float delta, float lo, float hi) -> bool {
+            if (std::abs(delta) < 1e-6f) {
+                return (origin >= lo && origin <= hi);
+            }
+            float t1 = (lo - origin) / delta;
+            float t2 = (hi - origin) / delta;
+            if (t1 > t2) std::swap(t1, t2);
+            tMin = std::max(tMin, t1);
+            tMax = std::min(tMax, t2);
+            return tMin <= tMax;
+        };
+
+        if (clipAxis(fromPos.x, dx, bMinX, bMaxX) && clipAxis(fromPos.z, dz, bMinZ, bMaxZ)) {
+            if (tMax > 0.01f && tMin < 0.99f) {
+                return false;  // Solid building collider blocks visual line-of-sight!
+            }
+        }
+    }
+    return true;
+}
+
 void HydeWorld::SetPlayerPose(const Vec3& pos, float yawRad) {
     Vec3 prev = player_.pos;
     player_.pos = pos;
@@ -1135,17 +1176,27 @@ ActionResult HydeWorld::AttendDailyObligation() {
     player_.obligationCompletedToday = true;
     player_.stress = std::max(0.0f, player_.stress - 0.18f);
     player_.reputationCollege = std::min(1.0f, player_.reputationCollege + 0.06f);
+    player_.facade.consecutiveMissedObligations = 0;
+    player_.facade.alibiQuality = std::min(1.0f, player_.facade.alibiQuality + 0.18f);
+    player_.facade.facultyStanding = std::min(1.0f, player_.facade.facultyStanding + 0.10f);
+    player_.facade.welfareCheckRisk = std::max(0.0f, player_.facade.welfareCheckRisk - 0.25f);
+    if (player_.facade.welfareCheckRisk < 0.40f) {
+        player_.facade.welfareCheckTriggered = false;
+    }
     Step(2 * kSecondsPerHour);
     RecordAction("attend_obligation");
-    return {true, "Completed your shift/class. Alibi logged and stress eased.", "", kInvalidEvidence, 0};
+    return {true, "Completed your shift/class. Jekyll facade fortified, alibi logged, and stress eased.", "", kInvalidEvidence, 0};
 }
 
 ActionResult HydeWorld::SleepHours(int32_t hours) {
     hours = std::clamp(hours, 1, 10);
     player_.stress = std::max(0.0f, player_.stress - 0.07f * static_cast<float>(hours));
+    player_.facade.sleepDebt = std::max(0.0f, player_.facade.sleepDebt - 0.12f * static_cast<float>(hours));
+    player_.facade.alibiQuality = std::min(1.0f, player_.facade.alibiQuality + 0.03f * static_cast<float>(hours));
+    player_.facade.welfareCheckRisk = std::max(0.0f, player_.facade.welfareCheckRisk - 0.04f * static_cast<float>(hours));
     Step(hours * kSecondsPerHour);
     RecordAction("sleep", hours);
-    return {true, "Slept " + std::to_string(hours) + " hours. Now " + FormatSimClock(simTick_) + ".", "", kInvalidEvidence, 0};
+    return {true, "Slept " + std::to_string(hours) + " hours. Sleep debt eased; now " + FormatSimClock(simTick_) + ".", "", kInvalidEvidence, 0};
 }
 
 ActionResult HydeWorld::BoardFerryToLeave() {
@@ -1600,6 +1651,238 @@ ActionResult HydeWorld::AccuseAndArrest(ActorId suspectId) {
         TriggerEnding(EndingType::DetectiveWrongMan,
                       "Wrong man. " + suspect->name + " took the fall while the real killer watched the precinct steps from across the street.");
         return {false, endingSummary_, "", kInvalidEvidence, 0};
+    }
+}
+
+// =============================================================================
+// Pass V50: Graded Arrest Warrant Form, Strike-Again Clock, Witness Audits & Cross-Case Ledger
+// =============================================================================
+
+WarrantGradeResult HydeWorld::SubmitGradedWarrant(const WarrantForm& form) {
+    WarrantGradeResult res;
+    res.citedExhibitId = form.corroboratingExhibitId;
+
+    if (config_.role != Role::Detective) {
+        res.verdictSummary = "Only Detective mode files formal graded arrest warrants.";
+        return res;
+    }
+    Resident* suspect = FindResidentMutable(form.suspectId);
+    if (!suspect || suspect->state != ResidentState::Alive) {
+        res.verdictSummary = "Invalid or unavailable suspect on warrant form.";
+        return res;
+    }
+
+    // Invariant: corroborating exhibit MUST trace to a real collected evidence record!
+    const EvidenceRecord* citedEv = FindEvidence(form.corroboratingExhibitId);
+    if (!citedEv || !citedEv->collectedByPlayer) {
+        res.accepted = false;
+        res.exhibitValid = false;
+        res.grade = "F";
+        res.breakdown = "REJECTED: Cited Exhibit #" + std::to_string(form.corroboratingExhibitId) + " is not a collected evidence record.";
+        res.verdictSummary = "DS Marsh rejected the warrant — attach a real collected physical exhibit.";
+        return res;
+    }
+
+    // Score Field 1: Suspect Identity (40 pts)
+    res.suspectMatch = (form.suspectId == killerAI_.killerActorId);
+    if (res.suspectMatch) res.score += 40;
+
+    // Score Field 2: Murder Weapon / Method (20 pts)
+    bool matchedWeapon = (form.murderWeapon != WeaponTag::None && form.murderWeapon == killerAI_.preferredMethod);
+    if (!matchedWeapon && form.murderWeapon != WeaponTag::None) {
+        for (const auto& r : residents_) {
+            if (r.killedBy == killerAI_.killerActorId && r.fatalWeapon == form.murderWeapon) {
+                matchedWeapon = true;
+                break;
+            }
+        }
+    }
+    res.weaponMatch = matchedWeapon;
+    if (res.weaponMatch) res.score += 20;
+
+    // Score Field 3: Crime / Disposal Zone (20 pts)
+    bool matchedZone = false;
+    if (!form.crimeZoneId.empty()) {
+        for (const auto& r : residents_) {
+            if (r.killedBy == killerAI_.killerActorId && r.currentZoneId == form.crimeZoneId) {
+                matchedZone = true;
+                break;
+            }
+        }
+        if (!matchedZone) {
+            for (const auto& ev : evidence_) {
+                if (ev.sourceActorId == killerAI_.killerActorId && ev.zoneId == form.crimeZoneId) {
+                    matchedZone = true;
+                    break;
+                }
+            }
+        }
+    }
+    res.zoneMatch = matchedZone;
+    if (res.zoneMatch) res.score += 20;
+
+    // Score Field 4: Real Corroborating Exhibit Links Directly to Accused Suspect or Victim (20 pts)
+    bool linksToSuspect = (citedEv->sourceActorId == form.suspectId || citedEv->plantedOnActorId == form.suspectId);
+    if (!linksToSuspect && citedEv->victimActorId != kInvalidActor) {
+        if (const Resident* v = FindResident(citedEv->victimActorId)) {
+            if (v->killedBy == form.suspectId) linksToSuspect = true;
+        }
+    }
+    res.exhibitValid = true;
+    res.score += linksToSuspect ? 20 : 5;
+
+    if (res.score >= 95) res.grade = "S";
+    else if (res.score >= 80) res.grade = "A";
+    else if (res.score >= 65) res.grade = "B";
+    else if (res.score >= 50) res.grade = "C";
+    else res.grade = "F";
+
+    std::ostringstream bd;
+    bd << "SCORE " << res.score << "/100 (GRADE " << res.grade << ") · "
+       << "Suspect:" << (res.suspectMatch ? "MATCH" : "MISS")
+       << " | Weapon:" << (res.weaponMatch ? "MATCH" : "MISS")
+       << " | Scene:" << (res.zoneMatch ? "MATCH" : "MISS")
+       << " | Exhibit #" << citedEv->id << ":" << (linksToSuspect ? "VERIFIED" : "WEAK");
+    res.breakdown = bd.str();
+
+    // Judge refuses weak paperwork (<40 pts & no direct link) so Detective must actually deduce!
+    if (res.score < 40 && !linksToSuspect && !HasGoldChainForSuspect(form.suspectId)) {
+        res.accepted = false;
+        res.verdictSummary = "Warrant denied by magistrate (" + res.breakdown + "). Gather stronger corroboration.";
+        warrantHistory_.push_back(res);
+        RecordAction("submit_warrant_denied", form.suspectId, form.corroboratingExhibitId, res.grade);
+        return res;
+    }
+
+    res.accepted = true;
+    suspect->state = ResidentState::Arrested;
+    police_.arrestedActorId = form.suspectId;
+    warrantHistory_.push_back(res);
+    RecordAction("submit_warrant", form.suspectId, form.corroboratingExhibitId, res.grade);
+
+    if (res.suspectMatch) {
+        res.solvedCorrectly = true;
+        res.verdictSummary = "WARRANT EXECUTED [GRADE " + res.grade + " · " + std::to_string(res.score) + "/100] — " +
+                             suspect->name + " convicted on verified physical evidence (" + citedEv->summary + ").";
+        PublishLedgerArticle("REDHOOK KILLER CONVICTED — GRADE " + res.grade + " CASE CLOSED",
+                             res.verdictSummary, -0.35f);
+        TriggerEnding(EndingType::DetectiveCaseClosed, res.verdictSummary);
+    } else {
+        res.solvedCorrectly = false;
+        police_.precinctMorale = std::max(0.0f, police_.precinctMorale - 0.22f);
+        res.verdictSummary = "WRONGFUL ARREST [GRADE " + res.grade + " · " + std::to_string(res.score) + "/100] — " +
+                             suspect->name + " was framed or misidentified. Precinct Morale plunged!";
+        PublishLedgerArticle("PRECINCT SCANDAL: WRONG SUSPECT BOOKED IN REDHOOK KILLINGS",
+                             res.verdictSummary, 0.32f);
+        TriggerEnding(EndingType::DetectiveWrongMan, res.verdictSummary);
+    }
+    return res;
+}
+
+int32_t HydeWorld::SecondsUntilNextStrike() const {
+    if (config_.role != Role::Detective || killerAI_.killsCommitted >= 4) return -1;
+    const Resident* killer = FindResident(killerAI_.killerActorId);
+    if (!killer || killer->state != ResidentState::Alive) return -1;
+    return std::max(0, static_cast<int32_t>(killerAI_.nextKillWindowTick - simTick_));
+}
+
+bool HydeWorld::IsStrikeImminent() const {
+    const int32_t rem = SecondsUntilNextStrike();
+    return rem >= 0 && rem <= 4 * kSecondsPerHour;
+}
+
+std::vector<WitnessBeliefAudit> HydeWorld::InspectWitnessMemories(ActorId residentId) const {
+    std::vector<WitnessBeliefAudit> out;
+    for (const auto& r : residents_) {
+        if (residentId != kInvalidActor && r.id != residentId) continue;
+        for (const auto& m : r.memories) {
+            WitnessBeliefAudit a;
+            a.witnessId = r.id;
+            a.witnessName = r.name;
+            a.memoryId = m.id;
+            a.believedSubjectId = m.subjectActorId;
+            a.observedDisguise = m.observedDisguise;
+            a.zoneId = m.zoneId;
+            a.eventKind = m.eventKind;
+            a.summary = m.summary;
+            a.confidence = m.confidence;
+            a.sawFace = m.sawFace;
+            a.sawCoatOnly = m.sawCoatOnly;
+            a.heardOnly = m.heardOnly;
+            a.occlusionBlocked = m.occlusionBlocked;
+            a.distorted = m.distorted;
+            out.push_back(std::move(a));
+        }
+    }
+    return out;
+}
+
+std::vector<PersistentCaseTrace> HydeWorld::ExtractCarryOverTraces() const {
+    std::vector<PersistentCaseTrace> carried;
+    // Preserve prior traces up to 3 cases back (Case N -> N+3 Blood Money horizon!)
+    for (const auto& prev : priorCaseTraces_) {
+        if ((caseNumber_ + 1) - prev.caseNumber <= 3) {
+            carried.push_back(prev);
+        }
+    }
+    for (const auto& ev : evidence_) {
+        if (carried.size() >= 6) break;
+        if (ev.cleanedWithBleach && ev.luminolVisibility < 0.4f) continue;
+        if (ev.kind == EvidenceKind::DroppedItem || ev.kind == EvidenceKind::CctvClip ||
+            ev.kind == EvidenceKind::PhoneVideo || ev.kind == EvidenceKind::BloodSpatter ||
+            ev.kind == EvidenceKind::Fingerprint) {
+            PersistentCaseTrace tr;
+            tr.caseNumber = caseNumber_;
+            tr.traceKind = (ev.kind == EvidenceKind::DroppedItem) ? "dropped_weapon"
+                         : (ev.kind == EvidenceKind::CctvClip)    ? "bodega_vhs"
+                         : (ev.kind == EvidenceKind::PhoneVideo)  ? "viral_clip"
+                         : "uncleaned_trace";
+            tr.zoneId = ev.zoneId;
+            tr.summary = "Case #" + std::to_string(caseNumber_) + ": " + ev.summary;
+            tr.weaponTag = ev.weaponTag;
+            tr.suspicionDelta = (ev.kind == EvidenceKind::PhoneVideo || ev.kind == EvidenceKind::CctvClip) ? 0.16f : 0.10f;
+            carried.push_back(std::move(tr));
+        }
+    }
+    return carried;
+}
+
+void HydeWorld::ImportPriorCaseTraces(const std::vector<PersistentCaseTrace>& traces, int32_t nextCaseNumber) {
+    caseNumber_ = std::max(1, nextCaseNumber);
+    priorCaseTraces_.clear();
+    float totalSuspicion = 0.0f;
+    for (const auto& tr : traces) {
+        if (caseNumber_ - tr.caseNumber > 3) continue;  // Expire traces older than 3 cases
+        priorCaseTraces_.push_back(tr);
+        totalSuspicion += tr.suspicionDelta;
+
+        // Materialize each carried-over trace as a real cold-case Document clue in the current case!
+        EvidenceRecord cold;
+        cold.kind = EvidenceKind::Document;
+        cold.chainRole = ChainRole::Corroborating;
+        cold.weaponTag = tr.weaponTag;
+        cold.zoneId = tr.zoneId.empty() ? "precinct_lobby" : tr.zoneId;
+        cold.pos = {0.0f, 0.0f, 0.0f};
+        cold.sourceActorId = (config_.role == Role::Detective) ? killerAI_.killerActorId : kPlayerId;
+        cold.createdTick = simTick_;
+        cold.discoveredByPlayer = true;
+        cold.collectedByPlayer = (config_.role == Role::Detective);
+        cold.summary = "Prior Ledger Match — " + tr.summary;
+        cold.forensicDetail = "Cross-case evidence persisted from Case #" + std::to_string(tr.caseNumber) +
+                              " (" + tr.traceKind + ") via Redhook Ledger archive.";
+        AddEvidence(cold);
+    }
+
+    if (!priorCaseTraces_.empty()) {
+        police_.pressPressure = std::min(1.0f, police_.pressPressure + std::min(0.40f, totalSuspicion));
+        if (config_.role == Role::Killer) {
+            police_.dolanSuspicionOfPlayer = std::min(0.85f, police_.dolanSuspicionOfPlayer + std::min(0.35f, totalSuspicion));
+        }
+        PublishLedgerArticle(
+            "COLD CASE MATCH (CASE #" + std::to_string(caseNumber_) + "): PRIOR EVIDENCE SURFACES",
+            "Redhook Ledger archive linked " + std::to_string(priorCaseTraces_.size()) +
+                " unresolved trace(s) from prior cases (" + priorCaseTraces_.front().summary + ").",
+            0.18f);
     }
 }
 

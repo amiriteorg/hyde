@@ -15,6 +15,33 @@ enum class EHydeWeatherPhase : uint8
     PreDawnMist   UMETA(DisplayName = "04:30 · Pre-Dawn Twilight Mist")
 };
 
+UENUM(BlueprintType)
+enum class EHydeAudioMood : uint8
+{
+    Calm    UMETA(DisplayName = "Calm · Rain & Distant Harbor Foghorn"),
+    Stalk   UMETA(DisplayName = "Stalk · Low Bass Pulse & Rooftop Wind"),
+    Pursuit UMETA(DisplayName = "Pursuit · Percussion Drive & PD Sirens"),
+    Dread   UMETA(DisplayName = "Dread · Sub-Bass Tremolo & Heartbeat")
+};
+
+UENUM(BlueprintType)
+enum class EHydeRainSurface : uint8
+{
+    OpenStreet      UMETA(DisplayName = "Wet Asphalt & Brick"),
+    AwningMetal     UMETA(DisplayName = "Corrugated Awning & Stoop"),
+    InteriorMuffled UMETA(DisplayName = "Muffled Interior Glass")
+};
+
+UENUM(BlueprintType)
+enum class EHydeFoleyCue : uint8
+{
+    TakedownImpact UMETA(DisplayName = "Takedown Impact"),
+    GarrotePull    UMETA(DisplayName = "Taut Garrote Wire Pull"),
+    UVScannerHum   UMETA(DisplayName = "395nm UV Scanner Hum"),
+    VHSDeckClunk   UMETA(DisplayName = "Bodega VHS Deck Clunk"),
+    RainThunder    UMETA(DisplayName = "Coastal Storm Thunder")
+};
+
 /**
  * Live UE 5.9 Open-World Bridge & Living City Director for Hyde: Redhook.
  * - Spawns & animates diverse Adult Male + Female MetaHuman pedestrians & Ashgrove PD officers
@@ -114,8 +141,28 @@ public:
     UFUNCTION(BlueprintPure, Category = "Hyde|Borough")
     bool IsBoroughPursuitActive() const { return bBoroughPursuitActive; }
 
+    // Pass V50: 4-State Adaptive Noir Audio & Procedural Foley Priority Director (Calm/Stalk/Pursuit/Dread)
+    UFUNCTION(BlueprintCallable, Category = "Hyde|Audio")
+    void TriggerProceduralFoleyCue(EHydeFoleyCue Cue);
+
+    UFUNCTION(BlueprintPure, Category = "Hyde|Audio")
+    EHydeAudioMood GetActiveAudioMood() const { return ActiveAudioMood; }
+
+    UFUNCTION(BlueprintPure, Category = "Hyde|Audio")
+    EHydeRainSurface GetActiveRainSurface() const { return ActiveRainSurface; }
+
+    UFUNCTION(BlueprintPure, Category = "Hyde|Audio")
+    FString GetAudioMoodLabel() const;
+
+    UFUNCTION(BlueprintPure, Category = "Hyde|Audio")
+    FString GetRainSurfaceLabel() const;
+
+    UFUNCTION(BlueprintImplementableEvent, Category = "Hyde|Audio")
+    void OnAdaptiveAudioStateChanged(EHydeAudioMood NewMood, EHydeRainSurface NewSurface);
+
 private:
     void SyncWorldEntities(float DeltaSeconds);
+    void UpdateAdaptiveAudioDirector(const FVector& PlayerLocUE, bool bPursuit, bool bStealthOrElevated, bool bDreadTrigger);
     void UpdateCruiserStrobes(float DeltaSeconds);
     void UpdateStormAndElectricArcs(float DeltaSeconds);
     void ApplyWeatherPhaseAtmosphere(EHydeWeatherPhase Phase);
@@ -164,6 +211,9 @@ private:
     bool bSuspectInCustody = false;
     bool bMercerWestBlackoutActive = false;
     bool bBoroughPursuitActive = false;
+    EHydeAudioMood ActiveAudioMood = EHydeAudioMood::Calm;
+    EHydeRainSurface ActiveRainSurface = EHydeRainSurface::OpenStreet;
+    FString LastFoleyCueLabel = TEXT("Ambient Rain");
     FString WarrantSuspectName = TEXT("Dean Evangeline Shaw");
     FVector WarrantRoadblockOrigin = FVector(1680.0, 0.0, 0.0);
     UPROPERTY(Transient)

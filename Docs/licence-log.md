@@ -46,3 +46,10 @@ Add one row per imported pack, audio clip, or Tripo-generated mesh.
 | `AST-005` | 2026-12-15 | `Content/CitySampleVehicles/` | Fab / Epic Games | Fab Standard Licence (free) | Epic Games Launcher / Fab Library | User import |
 | `AST-006` | 2026-12-15 | `Content/ModularSubwayTunnels/` & `Content/NY_Subway/` | Fab (`SRC-011`) | Fab Standard Licence (free) | Epic Games Launcher / Fab Library | User import |
 | `AST-007` | 2026-12-15 | `Content/Fab/Right_hook/`, `Content/Fab/hit_by_a_bullet/` | Fab | Fab Standard Licence | Epic Games Launcher / Fab Library | User import |
+| `AST-008` | 2026-12-15 | `Content/CitySampleCrowd/` | Epic Games City Sample (`SRC-002` / `SRC-004`) | Fab Standard Licence (free) | Epic Games Launcher / Fab Library | User import |
+| `AST-009` | 2026-12-15 | `Content/ModularBuildingSet/` | PurePolygons Modular Building Set (`SRC-003`) | Fab Standard Licence (free) | Epic Games Launcher / Fab Library | User import |
+| `AST-010` | 2026-12-15 | `Content/Megaplant_Library/` | Quixel Megascans Vegetation (`SRC-001`) | Fab Standard Licence (free tier) | Quixel / Fab Library | User import |
+| `AST-011` | 2026-12-15 | `Content/ProceduralNaturePack/` | PurePolygons Procedural Nature Pack | Fab Standard Licence (free) | Epic Games Launcher / Fab Library | User import |
+| `AST-012` | 2026-12-15 | `Content/Characters/` | Procedural Blender Cast & MetaHuman Retargets (`SRC-004`) | Project Original + Epic EULA | Regenerated via `Scripts/ue5_import_noir_cast.py` | Automated CI Audit |
+| `AST-013` | 2026-12-15 | `Content/Materials/` | Procedural Redhook PBR Material Instances (`SRC-007` CC0) | Project Original + CC0 1.0 | Regenerated via `Scripts/ue5_import_redhook.py` | Automated CI Audit |
+| `AST-014` | 2026-12-17 | `Content/ArtKit/HeroV45..HeroV49/` & `HydeWorldDirector` Audio Cues | Original Blender 5.3 Procedural Meshes + Procedural/Synthesized Audio | Project Original (MIT/Internal) | Regenerated via `Scripts/blender_sculpt_v4*.py` & `Scripts/ue5_import_v4*.py`; zero unlicensed recordings | Automated CI Audit (`Scripts/ci_audit_assets.py`) |

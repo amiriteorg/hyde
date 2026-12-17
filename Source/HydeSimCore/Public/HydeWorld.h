@@ -30,6 +30,7 @@ public:
     // -------------------------------------------------------------------------
     void SetPlayerPose(const Vec3& pos, float yawRad);
     Vec3 ResolveCollision2D(const Vec3& desiredPos, float radius = 0.55f) const;
+    bool HasLineOfSight2D(const Vec3& fromPos, const Vec3& toPos) const;
     void SetPlayerSneaking(bool sneaking);
     void SetPlayerFlashlight(bool on);
     void SetPlayerFocusMode(bool on);
@@ -115,6 +116,14 @@ public:
     DialogueReply AskResident(ActorId residentId, QuestionTopic topic, ActorId aboutActorId = kInvalidActor);
     DialogueReply InterrogateResident(ActorId residentId, InterrogationTactic tactic, EvidenceId presentedEvidence = kInvalidEvidence);
     ActionResult AccuseAndArrest(ActorId suspectId);
+    WarrantGradeResult SubmitGradedWarrant(const WarrantForm& form);
+    int32_t SecondsUntilNextStrike() const;
+    bool IsStrikeImminent() const;
+    std::vector<WitnessBeliefAudit> InspectWitnessMemories(ActorId residentId = kInvalidActor) const;
+
+    // Cross-Case Evidence Persistence through the Redhook Ledger (Hitman: Blood Money)
+    std::vector<PersistentCaseTrace> ExtractCarryOverTraces() const;
+    void ImportPriorCaseTraces(const std::vector<PersistentCaseTrace>& traces, int32_t nextCaseNumber);
 
     // -------------------------------------------------------------------------
     // Detective Corkboard & Killer Journal
@@ -177,6 +186,9 @@ public:
     const std::vector<MemorialShrine>& Memorials() const { return memorials_; }
     const std::vector<IndustrialTrap>& IndustrialTraps() const { return industrialTraps_; }
     const MetabolismState& Metabolism() const { return metabolism_; }
+    int32_t CaseNumber() const { return caseNumber_; }
+    const std::vector<PersistentCaseTrace>& PriorCaseTraces() const { return priorCaseTraces_; }
+    const std::vector<WarrantGradeResult>& WarrantHistory() const { return warrantHistory_; }
     DistrictWorldState GetDistrictState(DistrictId district) const;
     bool IsCircuitBlackedOut(int32_t circuitId) const;
 
@@ -275,6 +287,9 @@ private:
     int32_t lastKillerTickBucket_ = 0;
     int32_t nextPowerRestoreTick_ = -1;
     std::map<int32_t, SimTick> circuitRestoreTick_;
+    int32_t caseNumber_ = 1;
+    std::vector<PersistentCaseTrace> priorCaseTraces_;
+    std::vector<WarrantGradeResult> warrantHistory_;
 };
 
 }  // namespace hyde

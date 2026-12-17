@@ -48,6 +48,9 @@ void HydeWorld::Init(const WorldConfig& config) {
     lastRumourTickBucket_ = 0;
     lastPoliceTickBucket_ = 0;
     lastKillerTickBucket_ = 0;
+    caseNumber_ = 1;
+    priorCaseTraces_.clear();
+    warrantHistory_.clear();
 
     BuildRedhookMap();
     BuildNamedResidents();

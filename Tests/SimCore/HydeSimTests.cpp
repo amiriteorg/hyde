@@ -695,6 +695,222 @@ void Test200MatchDeterministicSoakAndDagIntegrity() {
     EXPECT_EQ(ringBufferClean, 200, "200/200 soak matches MUST enforce 8-slot episodic memory ring buffer");
 }
 
+void TestWallOcclusionAndFallibleWitnesses() {
+    HydeWorld w;
+    WorldConfig cfg;
+    cfg.seed = 2026121701ULL;
+    cfg.role = Role::Killer;
+    w.Init(cfg);
+
+    EXPECT_TRUE(!w.BuildingColliders().empty(), "Redhook must expose solid building colliders for LOS checks");
+    const auto& b = w.BuildingColliders().front();
+    const float midZ = 0.5f * (b.minZ + b.maxZ);
+    const Vec3 westSide{b.minX - 1.2f, 0.0f, midZ};
+    const Vec3 eastSide{b.maxX + 1.2f, 0.0f, midZ};
+    EXPECT_TRUE(!w.HasLineOfSight2D(westSide, eastSide), "Line of sight MUST be blocked across a solid brownstone collider");
+    EXPECT_TRUE(w.HasLineOfSight2D(westSide, {westSide.x, 0.0f, westSide.z + 2.0f}), "Open sidewalk LOS must be unobstructed");
+
+    // Rooftop elevation passes unobstructed over street-level colliders
+    EXPECT_TRUE(w.HasLineOfSight2D({westSide.x, b.maxY + 1.0f, westSide.z}, {eastSide.x, b.maxY + 1.0f, eastSide.z}),
+                "Rooftop vantage above collider maxY must have clear LOS");
+
+    // Verify unobstructed hooded witness records fallible coat-only belief (never false face ID!)
+    w.EquipDisguise(DisguiseType::HoodedRaincoat);
+    const Resident* victim = nullptr;
+    for (const auto& r : w.Residents()) {
+        if (r.isNamed && !r.isPolice && r.state == ResidentState::Alive) {
+            victim = &r;
+            break;
+        }
+    }
+    EXPECT_TRUE(victim != nullptr, "Need a live named resident for witness test");
+    if (victim) {
+        w.SetPlayerPose(victim->pos, 0.0f);
+        w.AttackResident(victim->id, WeaponTag::Sharp);
+        auto audits = w.InspectWitnessMemories();
+        for (const auto& a : audits) {
+            EXPECT_TRUE(!(a.occlusionBlocked && a.sawFace), "Invariant: occluded witness MUST NEVER see face through wall");
+            if (a.observedDisguise == DisguiseType::HoodedRaincoat && !a.heardOnly) {
+                EXPECT_TRUE(!a.sawFace && a.sawCoatOnly, "Hooded Raincoat witness must log coat-only fallible belief");
+            }
+        }
+    }
+}
+
+void TestGradedWarrantAndStrikeAgainClock() {
+    HydeWorld w;
+    WorldConfig cfg;
+    cfg.seed = 2026121702ULL;
+    cfg.role = Role::Detective;
+    cfg.killerAppetite = 0.90f;
+    w.Init(cfg);
+
+    // 1. Strike-Again Clock ticks down and fires a fresh murder + Ledger headline if Detective stalls!
+    const int32_t initialKills = w.KillerAI().killsCommitted;
+    const int32_t remBefore = w.SecondsUntilNextStrike();
+    EXPECT_TRUE(remBefore >= 0, "Detective mode must expose active Strike-Again countdown");
+    w.Step(remBefore + 3600);
+    EXPECT_TRUE(w.KillerAI().killsCommitted > initialKills, "Stalling past Strike-Again Clock MUST cause killer to strike again");
+
+    // 2. Bogus / uncollected exhibit MUST be rejected by graded warrant form!
+    const ActorId trueKiller = w.KillerAI().killerActorId;
+    WarrantForm badForm;
+    badForm.suspectId = trueKiller;
+    badForm.murderWeapon = w.KillerAI().preferredMethod;
+    badForm.crimeZoneId = "college_courtyard";
+    badForm.corroboratingExhibitId = 999999;
+    auto rejected = w.SubmitGradedWarrant(badForm);
+    EXPECT_TRUE(!rejected.accepted && !rejected.exhibitValid, "Warrant citing nonexistent exhibit MUST be rejected");
+
+    // 3. Collect a real killer-linked exhibit and submit a complete 4-field S-grade warrant!
+    EvidenceId realEvId = kInvalidEvidence;
+    std::string sceneZone;
+    WeaponTag fatalWeapon = w.KillerAI().preferredMethod;
+    for (const auto& ev : w.Evidence()) {
+        if (ev.sourceActorId == trueKiller) {
+            realEvId = ev.id;
+            sceneZone = ev.zoneId;
+            if (ev.weaponTag != WeaponTag::None) fatalWeapon = ev.weaponTag;
+            break;
+        }
+    }
+    EXPECT_TRUE(realEvId != kInvalidEvidence, "Strike-Again murder must generate a real killer-linked evidence record");
+    w.InspectEvidence(realEvId);
+
+    WarrantForm goodForm;
+    goodForm.suspectId = trueKiller;
+    goodForm.murderWeapon = fatalWeapon;
+    goodForm.crimeZoneId = sceneZone;
+    goodForm.corroboratingExhibitId = realEvId;
+    auto verdict = w.SubmitGradedWarrant(goodForm);
+    EXPECT_TRUE(verdict.accepted && verdict.solvedCorrectly, "Verified 4-field warrant on real killer must succeed");
+    EXPECT_EQ(verdict.score, 100, "Complete 4-field forensic warrant must score 100/100");
+    EXPECT_TRUE(verdict.grade == "S", "100/100 warrant must earn Grade S");
+    EXPECT_EQ(static_cast<int>(w.Ending()), static_cast<int>(EndingType::DetectiveCaseClosed),
+              "Solved graded warrant must close the case");
+}
+
+void TestCrossCaseLedgerPersistence() {
+    // Case #1 (Killer leaves behind uncleaned physical traces)
+    HydeWorld case1;
+    WorldConfig c1;
+    c1.seed = 2026121703ULL;
+    c1.role = Role::Killer;
+    c1.townMemoryCarryOver = true;
+    case1.Init(c1);
+    const Resident* target = case1.FindResident(2);
+    EXPECT_TRUE(target != nullptr, "Case 1 target exists");
+    if (target) {
+        case1.SetPlayerPose(target->pos, 0.0f);
+        case1.AttackResident(target->id, WeaponTag::Sharp);
+    }
+    auto carried = case1.ExtractCarryOverTraces();
+    EXPECT_TRUE(!carried.empty(), "Uncleaned Case 1 traces must carry over to Case 2");
+
+    // Case #2 imports Case #1 traces through the Redhook Ledger!
+    HydeWorld case2;
+    WorldConfig c2 = c1;
+    c2.seed = 2026121704ULL;
+    case2.Init(c2);
+    const size_t pressBefore = case2.PressFeed().size();
+    const float dolanBefore = case2.Police().dolanSuspicionOfPlayer;
+    case2.ImportPriorCaseTraces(carried, 2);
+    EXPECT_EQ(case2.CaseNumber(), 2, "Case number should advance to 2");
+    EXPECT_TRUE(!case2.PriorCaseTraces().empty(), "Prior case traces stored in Case 2");
+    EXPECT_TRUE(case2.PressFeed().size() > pressBefore, "Cross-case carry-over must publish a Redhook Ledger follow-up");
+    EXPECT_TRUE(case2.Police().dolanSuspicionOfPlayer > dolanBefore, "Cross-case traces must raise baseline suspicion");
+
+    // SaveV2 round-trip must preserve FACADE & CASEHIST bit-for-bit!
+    const uint64_t hashBefore = case2.ComputeStateHash();
+    const std::string saved = case2.SerializeSaveV2();
+    HydeWorld loaded;
+    std::string err;
+    EXPECT_TRUE(loaded.DeserializeSave(saved, &err), "SaveV2 with FACADE & CASEHIST must deserialize cleanly");
+    EXPECT_EQ(loaded.ComputeStateHash(), hashBefore, "SaveV2 round-trip must preserve bit-exact hash including CaseHistory & Facade");
+    EXPECT_EQ(loaded.CaseNumber(), 2, "Deserialized case number must match");
+    EXPECT_EQ(loaded.PriorCaseTraces().size(), case2.PriorCaseTraces().size(), "Deserialized prior traces count must match");
+}
+
+void TestJekyllFacadePressureLoop() {
+    HydeWorld w;
+    WorldConfig cfg;
+    cfg.seed = 2026121705ULL;
+    cfg.role = Role::Killer;
+    w.Init(cfg);
+
+    const float initialAlibi = w.Player().facade.alibiQuality;
+    const float initialStanding = w.Player().facade.facultyStanding;
+
+    // Push Apex Hyde & skip 3 consecutive daily obligations -> facade cracks & triggers welfare check!
+    w.AdjustSerumLevel(85.0f);
+    w.Step(78 * kSecondsPerHour);
+    EXPECT_TRUE(w.Player().facade.alibiQuality < initialAlibi, "Late-night Hyde & missed shifts must erode alibi quality");
+    EXPECT_TRUE(w.Player().facade.facultyStanding < initialStanding, "Missed obligations must erode faculty standing");
+    EXPECT_TRUE(w.Player().facade.welfareCheckTriggered, "3 missed obligations + fatigue must trigger welfare check");
+
+    // Repair Jekyll mask via sleep + attending obligations!
+    const float riskPeak = w.Player().facade.welfareCheckRisk;
+    w.SleepHours(8);
+    w.AttendDailyObligation();
+    w.AttendDailyObligation();
+    EXPECT_TRUE(w.Player().facade.welfareCheckRisk < riskPeak, "Sleeping and attending obligations must lower welfare check risk");
+}
+
+void TestGoldenReplayAndBotInvariants() {
+    auto runScriptedBot = [](uint64_t seed) -> std::pair<uint64_t, bool> {
+        HydeWorld w;
+        WorldConfig cfg;
+        cfg.seed = seed;
+        cfg.role = Role::Detective;
+        cfg.killerAppetite = 0.85f;
+        w.Init(cfg);
+
+        // Advance past Strike-Again clock, collect evidence, audit witnesses, file graded warrant
+        w.Step(w.SecondsUntilNextStrike() + 3600);
+        const ActorId killerId = w.KillerAI().killerActorId;
+        EvidenceId chosenEv = kInvalidEvidence;
+        std::string chosenZone;
+        for (const auto& ev : w.Evidence()) {
+            if (ev.sourceActorId == killerId) {
+                chosenEv = ev.id;
+                chosenZone = ev.zoneId;
+                w.InspectEvidence(ev.id);
+                break;
+            }
+        }
+        bool invariantsHold = (chosenEv != kInvalidEvidence);
+        // Bot Invariant #1: ZERO witnesses visually identified a suspect through a solid building wall
+        for (const auto& audit : w.InspectWitnessMemories()) {
+            if (audit.occlusionBlocked && (audit.sawFace || audit.sawCoatOnly)) {
+                invariantsHold = false;
+            }
+        }
+        WarrantForm form;
+        form.suspectId = killerId;
+        form.murderWeapon = w.KillerAI().preferredMethod;
+        form.crimeZoneId = chosenZone;
+        form.corroboratingExhibitId = chosenEv;
+        auto verdict = w.SubmitGradedWarrant(form);
+        if (!verdict.accepted || !verdict.solvedCorrectly || !verdict.exhibitValid) {
+            invariantsHold = false;
+        }
+        // Bot Invariant #2: Every filed warrant's cited exhibit traces to a real EvidenceRecord!
+        for (const auto& wh : w.WarrantHistory()) {
+            if (w.FindEvidence(wh.citedExhibitId) == nullptr) {
+                invariantsHold = false;
+            }
+        }
+        return {w.ComputeStateHash(), invariantsHold};
+    };
+
+    const uint64_t goldenSeed = 0x20261217CAFEULL;
+    auto [h1, inv1] = runScriptedBot(goldenSeed);
+    auto [h2, inv2] = runScriptedBot(goldenSeed);
+    EXPECT_TRUE(inv1 && inv2, "Bot playthrough invariants (no wall sightings, warrant exhibit traceability, strike-again clock) MUST pass");
+    EXPECT_EQ(h1, h2, "Golden-input bot replay MUST produce bit-identical state hashes across independent runs");
+    std::cout << "[GOLDEN-REPLAY] Seed 0x20261217CAFE bit-exact hash=0x" << std::hex << h1 << std::dec << " | All bot invariants VERIFIED.\n";
+}
+
 }  // namespace
 
 int main() {
@@ -712,6 +928,11 @@ int main() {
     TestDualAxisInterrogationFalseConfessionAndGoap();
     Test100LifeSoakFairnessAndPerfBudget();
     Test200MatchDeterministicSoakAndDagIntegrity();
+    TestWallOcclusionAndFallibleWitnesses();
+    TestGradedWarrantAndStrikeAgainClock();
+    TestCrossCaseLedgerPersistence();
+    TestJekyllFacadePressureLoop();
+    TestGoldenReplayAndBotInvariants();
 
     if (gFailures == 0) {
         std::cout << "ALL HYDE SIMCORE TESTS PASSED (0 failures).\n";
